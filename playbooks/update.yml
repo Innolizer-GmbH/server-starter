@@ -14,6 +14,9 @@
   any_errors_fatal: true
 
   vars:
+    # sudo-Passwort des Admin-Users (leer im Modus nopasswd). Als Play-Variable,
+    # nicht im Inventar: siehe group_vars/all/main.yml.
+    ansible_become_password: "{{ admin_password | default('') }}"
     allow_reboot: true
 
   tasks:

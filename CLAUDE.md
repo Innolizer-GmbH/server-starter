@@ -96,6 +96,11 @@ Ein erfolgreicher Ansible-Lauf beweist nur, dass Ansible fertig ist.
   (`inventory/group_vars/<gruppe>/vault.yml`, Variablen mit Präfix `vault_`).
 - Nie eine `vault.yml` lesen, entschlüsseln oder bearbeiten. Dem User sagen,
   welche Variable er per `ansible-vault edit` ergänzen soll.
+- `scripts/init-vault.sh` (Vault-Passwort und sudo-Passwort anlegen) führt der
+  User selbst aus. Es gibt kein Passwort aus; ansehen soll er es in seinem
+  eigenen Terminal, nicht in dieser Sitzung.
+- Nie ein Passwort als Kommandozeilen-Argument übergeben (`-e`, `echo ... |
+  sudo -S`). Es landet in der Shell-Historie und in der Prozessliste.
 - Nie eine `.env` oder ein `EnvironmentFile` per `source` in eine Shell laden.
   Sonderzeichen werden interpretiert und Teile des Passworts landen in
   Fehlermeldungen und Logs.

@@ -1,10 +1,24 @@
 ---
-# Name des Admin-Users. Wird in inventory/group_vars/all.yml gesetzt.
+# Name des Admin-Users. Wird in inventory/group_vars/all/main.yml gesetzt.
 admin_user: ops
 
 # Öffentliche Schlüssel des Admin-Users. authorized_keys wird EXAKT auf diese
 # Liste gesetzt, fremde Einträge verschwinden beim nächsten Lauf.
 admin_ssh_keys: []
+
+# sudo mit Passwort ("password", Standard) oder ohne ("nopasswd").
+# Abwägung: docs/03-absicherung.md, Abschnitt Admin-User.
+admin_sudo_mode: password
+
+# sudo-Passwort im Klartext, nur aus dem verschlüsselten Inventar
+# (group_vars/all/main.yml verweist auf vault_admin_password). Auf dem Server
+# landet nur der Hash. Im Modus "nopasswd" ungenutzt; der User hat dann gar
+# kein Passwort.
+admin_password: ""
+
+# Mindestlänge für admin_password. Eigene Wahl, kein Standardwert:
+# scripts/init-vault.sh erzeugt 24 zufällige Zeichen.
+admin_password_min_length: 16
 
 # authorized_keys von root leeren. root darf sich per SSH ohnehin nicht
 # anmelden (ssh_hardening); so bleibt auch kein vergessener Provider-Schlüssel

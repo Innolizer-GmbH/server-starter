@@ -39,7 +39,7 @@ werden kann.
 web01 ansible_host=203.0.113.10
 ```
 
-`inventory/group_vars/all.yml`, mindestens:
+`inventory/group_vars/all/main.yml`, mindestens:
 
 ```yaml
 admin_user: ops
@@ -59,6 +59,33 @@ noch rein.
 Deine öffentliche IP findest du mit `curl -4 ifconfig.me`. Nur eintragen,
 wenn sie fest ist. Eine wechselnde IP in `trusted_networks` hilft heute und
 öffnet morgen einem Fremden die Tür.
+
+### sudo-Passwort anlegen
+
+sudo verlangt standardmäßig ein Passwort (Abwägung in
+[Absicherung](03-absicherung.md#sudo-mit-oder-ohne-passwort)). Einmal pro
+Repo:
+
+```bash
+scripts/init-vault.sh
+```
+
+Das Skript legt ein Vault-Passwort an, erzeugt ein zufälliges Admin-Passwort
+und speichert es verschlüsselt in `inventory/group_vars/all/vault.yml`. Es
+zeigt das Passwort nicht an. Sieh es dir in deinem eigenen Terminal an und
+lege beides im Passwort-Manager ab:
+
+```bash
+ansible-vault view inventory/group_vars/all/vault.yml
+cat ~/.vault_pass_server_starter
+```
+
+Du brauchst das Admin-Passwort für sudo auf dem Server und für die Konsole
+des Providers. Ansible gibt es bei jedem Lauf selbst weiter.
+
+Wer bewusst ohne sudo-Passwort arbeiten will (ein einzelner Admin mit
+Hardware-Schlüssel): `admin_sudo_mode: nopasswd` in
+`inventory/group_vars/all/main.yml`, dann entfällt dieser Schritt.
 
 ## 3. Host-Key prüfen
 
@@ -138,7 +165,7 @@ Erst wenn alle drei so reagieren, die zweite Sitzung schließen.
 ## 7. Aufräumen
 
 Falls der Provider einen Standard-User angelegt hat (`ubuntu`, `debian`),
-in `group_vars/all.yml` eintragen und `site.yml` erneut laufen lassen:
+in `group_vars/all/main.yml` eintragen und `site.yml` erneut laufen lassen:
 
 ```yaml
 admin_remove_users: ["ubuntu"]

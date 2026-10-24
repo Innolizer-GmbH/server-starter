@@ -4,6 +4,9 @@
 # die bestehende Sitzung noch offen ist und sich der Fehler beheben lässt.
 # ControlPath=none: sonst würde eine offene Multiplex-Verbindung aus der
 # eigenen ~/.ssh/config wiederverwendet und gar kein neuer Login stattfinden.
+#
+# sudo wird passend zum Modus geprüft: ohne Passwort (-n) oder mit dem
+# Passwort auf stdin (-S). Das Passwort steht nie auf der Kommandozeile.
 - name: Login als admin_user per Schlüssel testen
   ansible.builtin.command:
     argv: >-
@@ -11,7 +14,12 @@
           '-p', _h.ansible_port | default(22) | string]
          + (['-i', _h.ansible_ssh_private_key_file] if _h.ansible_ssh_private_key_file is defined else [])
          + (_h.ansible_ssh_common_args | default('') | split)
-         + [admin_user ~ '@' ~ (_h.ansible_host | default(inventory_hostname)), 'sudo -n true'] }}
+         + [admin_user ~ '@' ~ (_h.ansible_host | default(inventory_hostname)),
+            "sudo -n true" if admin_sudo_mode == 'nopasswd' else "sudo -S -p '' true"] }}
+    stdin: "{{ admin_password if admin_sudo_mode == 'password' else omit }}"
+  register: _login_test
+  failed_when: false
+  no_log: "{{ admin_sudo_mode == 'password' }}"
   vars:
     # Verbindungsdaten des Zielservers, nicht die von localhost.
     _h: "{{ hostvars[inventory_hostname] }}"
@@ -19,3 +27,16 @@
   become: false
   changed_when: false
   check_mode: false
+
+# no_log verbirgt die Ausgabe (stdin enthält das Passwort), deshalb die
+# Auswertung als eigener Schritt.
+- name: Ergebnis des Login-Tests
+  ansible.builtin.assert:
+    that: _login_test.rc == 0
+    fail_msg: >-
+      Login als {{ admin_user }} oder sudo ist gescheitert (rc={{ _login_test.rc }}).
+      Prüfen: stimmt der Schlüssel in admin_ssh_keys, und passt admin_password
+      zum Passwort auf dem Server? Laufende Sitzung offen lassen und mit
+      ssh -v {{ admin_user }}@{{ hostvars[inventory_hostname].ansible_host | default(inventory_hostname) }}
+      nachsehen.
+    quiet: true

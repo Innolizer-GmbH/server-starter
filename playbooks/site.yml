@@ -14,6 +14,11 @@
   become: true
   gather_facts: true
 
+  vars:
+    # sudo-Passwort des Admin-Users (leer im Modus nopasswd). Als Play-Variable,
+    # nicht im Inventar: siehe group_vars/all/main.yml.
+    ansible_become_password: "{{ admin_password | default('') }}"
+
   pre_tasks:
     - name: Betriebssystem prüfen
       ansible.builtin.assert:

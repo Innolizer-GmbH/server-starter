@@ -51,6 +51,16 @@ erledigt hat (wer keine Webdienste hat, braucht keine Domain-Fragen).
   -> `trusted_networks`
 - Soll SSH öffentlich erreichbar bleiben oder nur über VPN?
   -> `docs/bausteine/zugang.md`
+- sudo mit oder ohne Passwort? Empfehlung: **mit Passwort** (Standard,
+  `admin_sudo_mode: password`), sobald es mehrere Admins gibt, Schlüssel als
+  Datei auf Laptops liegen oder Kunden- und Prüfanforderungen bestehen.
+  Ohne Passwort nur bei einem einzelnen Admin mit Hardware-Schlüssel; dann
+  die Begründung in `docs/umgebung.md` festhalten.
+  -> `docs/03-absicherung.md`, Abschnitt "sudo mit oder ohne Passwort?"
+  Mit Passwort führt die Person `scripts/init-vault.sh` selbst aus (z. B.
+  mit `!` vor dem Befehl). Du liest `vault.yml` nie und zeigst kein Passwort
+  an; die Person sieht es sich in ihrem eigenen Terminal an und legt es im
+  Passwort-Manager ab.
 - Wie kommst du im Notfall an den Server (Provider-Konsole, Rescue-System)?
   Wurde das schon einmal ausprobiert?
 - Notfall-User `emergency` mit eigenem, offline aufbewahrtem Schlüssel?
@@ -109,7 +119,8 @@ Leite aus `docs/umgebung.md` die Bausteine ab, in dieser Reihenfolge:
 1. **Inventar** - `inventory/hosts.ini`, `group_vars`, `host_vars`.
    Gruppen nach Rolle der Server (z. B. `[web]`, `[db]`).
 2. **Grundabsicherung** - `playbooks/site.yml` (Bootstrap nach
-   `docs/02-erster-server.md`). Bei mehreren Admins zuerst die Rolle
+   `docs/02-erster-server.md`). Im Modus sudo mit Passwort vorher
+   `scripts/init-vault.sh` durch die Person. Bei mehreren Admins zuerst die Rolle
    `admin_user` erweitern (`docs/bausteine/zugang.md`).
 3. **Zugang** - Notfall-User, VPN, Geofence (`docs/bausteine/zugang.md`).
 4. **Backup** mit Restore-Test (`docs/bausteine/backup.md`), vor dem ersten

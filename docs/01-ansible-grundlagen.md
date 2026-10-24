@@ -83,23 +83,33 @@ der nächste Lauf sieht keinen Grund mehr für einen Neustart.
 
 ## Secrets mit ansible-vault
 
-Die Grundabsicherung braucht keine Secrets. Sobald du Dienste ergänzt
-(Datenbank-Passwörter, API-Tokens), verschlüsselst du sie:
+Schon die Grundabsicherung braucht ein Secret: das sudo-Passwort des
+Admin-Users. `scripts/init-vault.sh` richtet alles ein:
+
+- legt das Vault-Passwort in `~/.vault_pass_server_starter` an (nur für
+  dich lesbar, nicht im Repo) und trägt die Datei in `ansible.cfg` ein,
+- erzeugt ein zufälliges Admin-Passwort und legt es verschlüsselt in
+  `inventory/group_vars/all/vault.yml` ab.
+
+Das Skript zeigt das Passwort nicht an. Du siehst es dir in deinem eigenen
+Terminal an und speicherst es im Passwort-Manager, zusammen mit dem
+Vault-Passwort:
 
 ```bash
-# Passwort-Datei anlegen (nicht ins Repo, steht in .gitignore)
-openssl rand -base64 32 > ~/.vault_pass_server_baseline
-chmod 600 ~/.vault_pass_server_baseline
-# in ansible.cfg die Zeile vault_password_file einkommentieren
+ansible-vault view inventory/group_vars/all/vault.yml
+cat ~/.vault_pass_server_starter
+```
 
-# Verschlüsselte Variablen-Datei anlegen und bearbeiten
-ansible-vault create inventory/group_vars/all/vault.yml
+Geht das Vault-Passwort verloren, lässt sich `vault.yml` nicht mehr öffnen.
+
+Spätere Secrets (Datenbank-Passwörter, API-Tokens) kommen in dieselbe Datei:
+
+```bash
 ansible-vault edit inventory/group_vars/all/vault.yml
 ```
 
-Dafür `group_vars/all.yml` in einen Ordner umziehen:
-`group_vars/all/main.yml` und `group_vars/all/vault.yml`. Ansible liest
-beide.
+Ansible liest beide Dateien in `group_vars/all/`: `main.yml` im Klartext
+und `vault.yml` verschlüsselt.
 
 Konvention: in `vault.yml` stehen nur Variablen mit Präfix `vault_`, in
 `main.yml` wird darauf verwiesen (`db_password: "{{ vault_db_password }}"`).

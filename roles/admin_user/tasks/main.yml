@@ -9,9 +9,36 @@
       - admin_ssh_keys | select('match', '^(ssh-|ecdsa-|sk-)\S+ [A-Za-z0-9+/=]{60,}') | list | length == admin_ssh_keys | length
     fail_msg: >-
       admin_ssh_keys ist leer oder enthält einen unvollständigen Schlüssel.
-      In inventory/group_vars/all.yml den kompletten Inhalt der .pub-Datei
+      In inventory/group_vars/all/main.yml den kompletten Inhalt der .pub-Datei
       eintragen, eine Zeile pro Schlüssel.
     quiet: true
+
+# Ohne diese Prüfung würde sudo ein Passwort verlangen, das nie gesetzt wurde,
+# und der nächste Lauf käme nicht mehr an root.
+- name: sudo-Modus und Passwort prüfen
+  ansible.builtin.assert:
+    that:
+      - admin_sudo_mode in ['password', 'nopasswd']
+      - admin_sudo_mode == 'nopasswd' or (admin_password | length >= admin_password_min_length | int)
+    fail_msg: >-
+      admin_sudo_mode ist "{{ admin_sudo_mode }}", aber es gibt kein
+      admin_password mit mindestens {{ admin_password_min_length }} Zeichen.
+      scripts/init-vault.sh ausführen (legt es verschlüsselt an) oder bewusst
+      admin_sudo_mode: nopasswd setzen.
+    quiet: true
+
+# Hash auf dem Server erzeugen (openssl ist dort immer da). Das Salt ist aus
+# Hostname und User abgeleitet und damit bei jedem Lauf gleich: derselbe Hash,
+# keine Änderung, solange das Passwort gleich bleibt.
+- name: Passwort-Hash erzeugen
+  ansible.builtin.command:
+    argv: [openssl, passwd, -6, -salt, "{{ ((inventory_hostname ~ admin_user) | hash('sha256'))[:16] }}", -stdin]
+    stdin: "{{ admin_password }}"
+  register: _admin_hash
+  changed_when: false
+  check_mode: false
+  no_log: true
+  when: admin_sudo_mode == 'password'
 
 - name: Admin-User anlegen
   ansible.builtin.user:
@@ -20,14 +47,14 @@
     append: true
     shell: /bin/bash
     create_home: true
-    # Kein Passwort, Login nur per Schlüssel.
-    password_lock: true
+    password: "{{ _admin_hash.stdout if admin_sudo_mode == 'password' else omit }}"
+    # Im Modus nopasswd hat der User kein Passwort, Login nur per Schlüssel.
+    password_lock: "{{ admin_sudo_mode == 'nopasswd' }}"
+  no_log: "{{ admin_sudo_mode == 'password' }}"
 
-# Immer ohne Passwort: der Admin-User hat keins. sudo mit Passwort würde
-# Ansible (become) und jeden Notfall-Login aussperren.
 - name: sudo für den Admin-User
   ansible.builtin.copy:
-    content: "{{ admin_user }} ALL=(ALL) NOPASSWD: ALL\n"
+    content: "{{ admin_user }} ALL=(ALL) {{ 'NOPASSWD: ' if admin_sudo_mode == 'nopasswd' else '' }}ALL\n"
     dest: "/etc/sudoers.d/{{ admin_user }}"
     owner: root
     group: root

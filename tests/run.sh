@@ -4,6 +4,7 @@
 #
 #   tests/run.sh                      # Ubuntu 24.04
 #   UBUNTU_VERSION=26.04 tests/run.sh
+#   SUDO_MODE=nopasswd tests/run.sh   # sudo ohne Passwort statt mit
 #   KEEP=1 tests/run.sh               # Container danach stehen lassen
 #
 # Prüft nicht nur, dass Ansible durchläuft, sondern den Endzustand von außen:
@@ -14,7 +15,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UBUNTU_VERSION="${UBUNTU_VERSION:-24.04}"
 PORT="${PORT:-2222}"
-NAME="baseline-test-${UBUNTU_VERSION//./}"
+SUDO_MODE="${SUDO_MODE:-password}"
+NAME="baseline-test-${UBUNTU_VERSION//./}-${SUDO_MODE:-password}"
 WORK="$(mktemp -d)"
 
 cleanup() {
@@ -57,9 +59,15 @@ cat >"$WORK/inventory/hosts.ini" <<EOF
 [servers]
 test ansible_host=127.0.0.1 ansible_port=$PORT ansible_ssh_private_key_file=$WORK/key ansible_ssh_common_args="-o UserKnownHostsFile=$WORK/known_hosts -o IdentitiesOnly=yes"
 EOF
-cat >>"$WORK/inventory/group_vars/all.yml" <<EOF
-
-# --- tests/run.sh ---
+# Testpasswort für sudo. Liegt hier im Klartext, weil es nur für diesen
+# Wegwerf-Container gilt; im echten Betrieb steht es verschlüsselt im Inventar.
+ADMIN_PW="test-$(openssl rand -hex 12)"
+# Eigene Datei: in group_vars/all/ liest Ansible alphabetisch, test.yml kommt
+# nach main.yml und überschreibt dessen Werte.
+cat >"$WORK/inventory/group_vars/all/test.yml" <<EOF
+---
+admin_sudo_mode: $SUDO_MODE
+admin_password: "$ADMIN_PW"
 admin_ssh_keys:
   - "$(cat "$WORK/key.pub")"
 admin_remove_users: ["ubuntu"]
@@ -75,7 +83,7 @@ backup_passphrase: "nur-fuer-den-test-0123456789"
 docker_firewall_log_only: false
 EOF
 if [ -f "$ROOT/tests/vars.yml" ]; then
-  cat "$ROOT/tests/vars.yml" >>"$WORK/inventory/group_vars/all.yml"
+  cat "$ROOT/tests/vars.yml" >>"$WORK/inventory/group_vars/all/test.yml"
 fi
 
 cd "$ROOT"
@@ -93,18 +101,37 @@ ansible-playbook playbooks/site.yml | tee "$WORK/second.log"
 grep -qE '^test +: .*changed=0 ' "$WORK/second.log" \
   || fail "zweiter Lauf hat etwas geändert: eine Rolle ist nicht idempotent"
 
+SSH=(ssh -o "UserKnownHostsFile=$WORK/known_hosts" -o BatchMode=yes -o ConnectTimeout=10 -p "$PORT")
+# Befehl als ops mit sudo, Passwort über stdin (nie auf der Kommandozeile)
+ops_sudo() {
+  if [ "$SUDO_MODE" = nopasswd ]; then
+    "${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/key" ops@127.0.0.1 "sudo -n $1"
+  else
+    printf '%s\n' "$ADMIN_PW" | "${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/key" ops@127.0.0.1 "sudo -S -p '' $1"
+  fi
+}
+
 step "Erstes Backup (sonst meldet das Audit zu Recht: kein Backup)"
-ssh -o "UserKnownHostsFile=$WORK/known_hosts" -o BatchMode=yes -p "$PORT" -o IdentitiesOnly=yes -i "$WORK/key" ops@127.0.0.1 \
-  'sudo systemctl start --wait backup.service; [ "$(systemctl show -p Result --value backup.service)" = success ]' \
+ops_sudo 'systemctl start --wait backup.service' || true
+[ "$(ops_sudo 'systemctl show -p Result --value backup.service')" = success ] \
   || fail "Backup-Lauf fehlgeschlagen"
 
 step "Audit"
 ansible-playbook playbooks/audit.yml
 
 step "Prüfung von außen"
-SSH=(ssh -o "UserKnownHostsFile=$WORK/known_hosts" -o BatchMode=yes -o ConnectTimeout=10 -p "$PORT")
-"${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/key" ops@127.0.0.1 'sudo -n true' \
-  || fail "Admin-Login mit sudo geht nicht"
+ops_sudo true || fail "Admin-Login mit sudo geht nicht"
+if [ "$SUDO_MODE" = password ]; then
+  if "${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/key" ops@127.0.0.1 'sudo -n true' 2>/dev/null; then
+    fail "sudo geht für ops ohne Passwort"
+  fi
+  if printf 'falsch\n' | "${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/key" ops@127.0.0.1 "sudo -S -p '' true" 2>/dev/null; then
+    fail "sudo nimmt ein falsches Passwort an"
+  fi
+  echo "sudo für ops nur mit dem richtigen Passwort"
+else
+  echo "sudo für ops ohne Passwort (SUDO_MODE=nopasswd)"
+fi
 if "${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/key" root@127.0.0.1 true 2>/dev/null; then
   fail "root-Login ist noch möglich"
 fi

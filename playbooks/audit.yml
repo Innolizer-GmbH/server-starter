@@ -12,6 +12,11 @@
   become: true
   gather_facts: true
 
+  vars:
+    # sudo-Passwort des Admin-Users (leer im Modus nopasswd). Als Play-Variable,
+    # nicht im Inventar: siehe group_vars/all/main.yml.
+    ansible_become_password: "{{ admin_password | default('') }}"
+
   tasks:
     # --- SSH ----------------------------------------------------------------
     # sshd -T zeigt die effektive Konfiguration nach allen Drop-ins. Nur das
@@ -32,6 +37,22 @@
             (_sshd.stdout_lines | select('match', '^allowusers ') | list | length) > 0
         fail_msg: "sshd erlaubt mehr als Schlüssel-Login oder AllowUsers fehlt. Ausgabe von 'sshd -T' prüfen."
         success_msg: "SSH: nur Schlüssel, kein root-Login, AllowUsers gesetzt"
+
+    # sudo -l -U zeigt die wirksamen Regeln aus allen sudoers-Dateien, auch
+    # aus solchen, die Ansible nicht verwaltet (z. B. cloud-init).
+    - name: sudo-Regeln des Admin-Users
+      ansible.builtin.command: sudo -l -U {{ admin_user }}
+      register: _sudo_rules
+      changed_when: false
+
+    - name: sudo verlangt ein Passwort (admin_sudo_mode password)
+      ansible.builtin.assert:
+        that: "'NOPASSWD' not in _sudo_rules.stdout"
+        fail_msg: >-
+          {{ admin_user }} darf sudo ohne Passwort, obwohl admin_sudo_mode
+          "password" ist. Woher die Regel kommt: sudo grep -r {{ admin_user }} /etc/sudoers.d/
+        success_msg: "sudo für {{ admin_user }} nur mit Passwort"
+      when: admin_sudo_mode | default('password') == 'password'
 
     - name: Alle authorized_keys-Dateien finden
       ansible.builtin.shell: |

@@ -28,7 +28,7 @@ Nutze einen festen Release-Stand (Tag), nicht den aktuellen `main`.
 
 | Bereich | Was passiert |
 |---|---|
-| Admin-Zugang | Ein Admin-User, Login nur per SSH-Schlüssel, `authorized_keys` exakt aus dem Inventar |
+| Admin-Zugang | Ein Admin-User, Login nur per SSH-Schlüssel, `authorized_keys` exakt aus dem Inventar, sudo mit Passwort (umschaltbar) |
 | SSH | Kein Passwort, kein root-Login, nur erlaubte User, Weiterleitungen aus |
 | Firewall | UFW: eingehend alles zu außer SSH und den Ports, die du freigibst |
 | fail2ban | Sperrt IPs nach wiederholten Fehl-Logins |
@@ -82,7 +82,11 @@ ansible-galaxy collection install -r requirements.yml
 
 # 2. Server und Schlüssel eintragen
 #    inventory/hosts.ini              -> Server-Name und IP
-#    inventory/group_vars/all.yml     -> admin_ssh_keys, trusted_networks, Ports
+#    inventory/group_vars/all/main.yml -> admin_ssh_keys, trusted_networks, Ports
+
+# 2b. sudo-Passwort verschlüsselt anlegen, danach im Passwort-Manager sichern
+scripts/init-vault.sh
+ansible-vault view inventory/group_vars/all/vault.yml
 
 # 3. Einmal per SSH verbinden und den Host-Key-Fingerprint prüfen
 ssh root@<server-ip>
@@ -108,7 +112,7 @@ ansible.cfg                  Ansible-Einstellungen für dieses Verzeichnis
 requirements.yml             Benötigte Ansible-Collections
 inventory/
   hosts.ini                  Deine Server
-  group_vars/all.yml         Zentrale Einstellungen
+  group_vars/all/main.yml    Zentrale Einstellungen (vault.yml daneben, verschlüsselt)
 playbooks/
   bootstrap.yml              Erstkontakt: Admin-User anlegen
   site.yml                   Grundabsicherung (beliebig oft ausführbar)
@@ -135,6 +139,7 @@ docs/                        Dokumentation
   bausteine/                 Wissen für Erweiterungen: Traefik, CrowdSec, ...
 CLAUDE.md                    Regeln für Claude Code in diesem Repo
 tests/run.sh                 Ende-zu-Ende-Test gegen einen Wegwerf-Container
+scripts/init-vault.sh        sudo-Passwort verschlüsselt anlegen
 .claude/skills/onboarding/   Der Onboarding-Workflow
 ```
 
@@ -163,7 +168,8 @@ Getestet mit Ansible 14 (ansible-core 2.21) gegen **Ubuntu 24.04 LTS** in
 einem Container mit systemd:
 
 - Bootstrap, Absicherung mit allen Bausteinen, zweiter Lauf ohne Änderungen,
-  Audit.
+  Audit, jeweils mit sudo mit Passwort und ohne.
+- sudo verlangt im Standardmodus das Passwort und lehnt ein falsches ab.
 - Von außen: root- und Passwort-Login abgewiesen, Notfall-User kommt rein
   und hat sudo, Container-Port ohne Freigabe blockiert.
 - Backup mit PostgreSQL-Dump, Restore-Test mit Prüfung des zurückgeholten

@@ -15,6 +15,7 @@ sie etwas ändern.
 | Anbieter / Betriebssystem | |
 | Zweck | |
 | Admins | |
+| sudo (mit / ohne Passwort, Begründung) | |
 | Admin-Netze (feste IP, VPN) | |
 | Notzugang | |
 | Domains / DNS-Anbieter | |

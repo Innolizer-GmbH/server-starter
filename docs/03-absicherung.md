@@ -9,24 +9,49 @@ Jede Maßnahme mit: was sie tut, warum, wie du sie prüfst und wo du sie
 
 - Ein persönlicher oder gemeinsamer Admin-User statt root. Root bleibt als
   Konto bestehen, ist aber per SSH nicht erreichbar.
-- Der User hat kein Passwort. Login geht nur per Schlüssel, sudo ohne
-  Passwort.
+- Login per SSH geht nur mit Schlüssel. sudo verlangt standardmäßig ein
+  Passwort (`admin_sudo_mode: password`), das verschlüsselt im Inventar
+  steht und von `scripts/init-vault.sh` erzeugt wird. Ansible gibt es beim
+  Lauf selbst an sudo weiter.
 - `authorized_keys` wird **exakt** aus `admin_ssh_keys` erzeugt. Ein Schlüssel,
   den jemand von Hand eingetragen hat, ist beim nächsten Lauf weg. Damit ist
   das Inventar die einzige Wahrheit darüber, wer Zugang hat.
 - `authorized_keys` von root wird geleert (`admin_purge_root_keys`), damit
   kein vergessener Provider-Schlüssel liegen bleibt.
 
-**Warum passwortloses sudo?** Ein Angreifer, der deinen SSH-Schlüssel hat,
-hat in der Praxis auch dein Terminal und damit das sudo-Passwort. Das
-Passwort schützt wenig. Vor allem gibt es keins: Ein User ohne Passwort, dem
-sudo eines abverlangt, kommt nie an root, weder Ansible noch du im Notfall.
-Deshalb ist das bewusst keine Einstellung. Wer sudo mit Passwort will, muss
-die Rolle umbauen (Passwort verschlüsselt im Inventar, Ansible mit
-`--ask-become-pass`) und das vorher an einem Testserver prüfen.
+### sudo mit oder ohne Passwort?
+
+Ein SSH-Schlüssel kann verloren gehen, ohne dass dein Rechner kompromittiert
+ist: eine unverschlüsselte Schlüsseldatei in einem Backup oder auf einem
+alten Laptop, ein Schlüssel bei einem Dienstleister, ein Ex-Mitarbeiter,
+dessen Schlüssel noch nicht entfernt ist. Ohne sudo-Passwort ist ein Login
+mit so einem Schlüssel sofort root. Mit Passwort hat der Angreifer nur einen
+normalen User. Prüfkataloge wie der CIS Benchmark für Ubuntu verlangen
+deshalb ein Passwort für Rechteausweitung; bei einem Audit (z. B. ISO 27001)
+wäre sudo ohne Passwort ein Befund.
+
+| Situation | Empfehlung |
+|---|---|
+| Mehrere Admins, Schlüssel als Datei, Kunden- oder Prüfanforderungen | `password` (Standard) |
+| Ein einzelner Admin mit Hardware-Schlüssel (`sk-`, YubiKey), der nicht kopiert werden kann und eine Berührung braucht | `nopasswd` ist vertretbar, Begründung in `docs/umgebung.md` |
+
+Das Passwort gilt nur für sudo und für die Konsole des Providers, nie für
+SSH. Für den Notzugang über die Konsole ist das sogar ein Vorteil.
+
+Der Notfall-User `emergency` (Rolle `breakglass`) bleibt immer ohne
+Passwort: Sein Schlüssel liegt offline im Tresor, und ein Notzugang, der
+an einem Passwort scheitert, nützt im Ernstfall nichts.
+
+Sicherungen gegen Aussperren:
+- Im Modus `password` bricht die Rolle ab, bevor sie etwas ändert, wenn kein
+  Passwort mit mindestens `admin_password_min_length` Zeichen da ist.
+- Der Login-Test nach jedem Lauf prüft sudo mit dem Passwort aus dem
+  Inventar. Passen Server und Inventar nicht zusammen, fällt das sofort auf.
 
 **Prüfen:** `audit.yml` listet alle `authorized_keys`-Dateien auf dem Server,
-die außer der des Admin-Users Schlüssel enthalten.
+die außer der des Admin-Users Schlüssel enthalten, und meldet einen Fehler,
+wenn der Admin-User im Modus `password` doch sudo ohne Passwort darf (etwa
+durch eine fremde Datei in `/etc/sudoers.d/`).
 
 ## SSH
 

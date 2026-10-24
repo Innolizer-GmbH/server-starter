@@ -23,6 +23,21 @@ admin_ssh_keys: []
 # Ansible meldet sich nach dem Bootstrap als admin_user an.
 ansible_user: "{{ admin_user }}"
 
+# sudo mit Passwort (Standard) oder ohne. Abwägung: docs/03-absicherung.md,
+# Abschnitt Admin-User. "nopasswd" nur bei einem einzelnen Admin mit
+# Hardware-Schlüssel; die Begründung in docs/umgebung.md festhalten.
+admin_sudo_mode: password
+
+# Das sudo-Passwort steht verschlüsselt in all/vault.yml (anlegen mit
+# scripts/init-vault.sh). Es gilt für sudo und für die Konsole des Providers,
+# nicht für SSH.
+admin_password: "{{ vault_admin_password | default('') }}"
+# Die Playbooks, die als admin_user laufen (site, audit, update,
+# restore-test), geben es selbst an sudo weiter. Bewusst nicht hier als
+# ansible_become_password: Inventar-Variablen schlagen Kommandozeilen-Schalter,
+# und beim Bootstrap mit einem Provider-User würde das das per
+# --ask-become-pass eingegebene Passwort überstimmen.
+
 # --- Netze ------------------------------------------------------------------
 
 # Eigene, vertrauenswürdige Netze (Büro, VPN). Werden nie von fail2ban

@@ -16,6 +16,9 @@
   gather_facts: true
 
   vars:
+    # sudo-Passwort des Admin-Users (leer im Modus nopasswd). Als Play-Variable,
+    # nicht im Inventar: siehe group_vars/all/main.yml.
+    ansible_become_password: "{{ admin_password | default('') }}"
     restore_dir: "/var/tmp/restore-test-{{ ansible_facts['date_time']['iso8601_basic_short'] }}"
     # Nach dem Test aufräumen. false, um die Dateien selbst anzusehen.
     restore_cleanup: true

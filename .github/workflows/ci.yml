@@ -31,6 +31,38 @@ jobs:
             echo "Typografische Zeichen gefunden"; exit 1
           fi
 
+  init-vault:
+    # scripts/init-vault.sh mit Wegwerf-Daten: legt Passwort-Datei und
+    # verschlüsselte vault.yml an, trägt die Datei in ansible.cfg ein und ist
+    # beim zweiten Aufruf ohne Wirkung.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Ansible
+        run: pip install ansible==14.5.0
+      - name: Erster Aufruf
+        env:
+          VAULT_PASS_FILE: ${{ runner.temp }}/vault_pass
+        run: |
+          scripts/init-vault.sh | tee out.txt
+          grep -q "^vault_password_file = $VAULT_PASS_FILE$" ansible.cfg
+          head -1 inventory/group_vars/all/vault.yml | grep -q '^\$ANSIBLE_VAULT'
+          test "$(stat -c %a "$VAULT_PASS_FILE")" = 600
+          ansible -i localhost, localhost -c local -m ansible.builtin.assert \
+            -e @inventory/group_vars/all/vault.yml \
+            -a "that='vault_admin_password | length >= 24'"
+      - name: Zweiter Aufruf ändert nichts
+        env:
+          VAULT_PASS_FILE: ${{ runner.temp }}/vault_pass
+        run: |
+          sum_before="$(sha256sum inventory/group_vars/all/vault.yml ansible.cfg)"
+          scripts/init-vault.sh
+          test "$sum_before" = "$(sha256sum inventory/group_vars/all/vault.yml ansible.cfg)"
+          test "$(grep -c '^vault_password_file' ansible.cfg)" = 1
+
   e2e:
     needs: lint
     runs-on: ubuntu-24.04
@@ -38,6 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         ubuntu: ["24.04"]
+        sudo: [password, nopasswd]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -47,5 +80,5 @@ jobs:
         run: |
           pip install ansible==14.5.0
           ansible-galaxy collection install -r requirements.yml
-      - name: Ende-zu-Ende-Test gegen Ubuntu ${{ matrix.ubuntu }}
-        run: UBUNTU_VERSION=${{ matrix.ubuntu }} tests/run.sh
+      - name: Ende-zu-Ende-Test gegen Ubuntu ${{ matrix.ubuntu }}, sudo ${{ matrix.sudo }}
+        run: UBUNTU_VERSION=${{ matrix.ubuntu }} SUDO_MODE=${{ matrix.sudo }} tests/run.sh

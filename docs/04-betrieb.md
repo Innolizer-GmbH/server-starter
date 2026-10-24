@@ -19,11 +19,23 @@ alle Server gleichzeitig lahm.
 
 Nur über das Inventar, nie direkt auf dem Server:
 
-1. `admin_ssh_keys` in `inventory/group_vars/all.yml` ändern.
+1. `admin_ssh_keys` in `inventory/group_vars/all/main.yml` ändern.
 2. `ansible-playbook playbooks/site.yml --tags admin_user`
 
 Ein Schlüssel, der nicht mehr in der Liste steht, ist nach dem Lauf auf
 allen Servern ungültig. Bei einem verlorenen Laptop ist das der erste Schritt.
+
+## sudo-Passwort ändern
+
+Ansible meldet sich mit dem Passwort aus dem Inventar bei sudo an. Ändert
+sich nur das Inventar, passt es nicht mehr zum Server, und der Lauf kommt
+nicht an root. Deshalb in dieser Reihenfolge:
+
+1. Auf jedem Server als Admin-User: `passwd` (altes, dann neues Passwort).
+2. Dasselbe neue Passwort ins Inventar:
+   `ansible-vault edit inventory/group_vars/all/vault.yml`
+3. `ansible-playbook playbooks/site.yml --tags admin_user`. Der Login-Test
+   am Ende prüft sudo mit dem neuen Passwort.
 
 **Weitere User:** Für mehrere Admins mit eigenem Login die Rolle
 `admin_user` erweitern (z. B. eine Liste `admins` mit Name und Schlüsseln) und
@@ -33,7 +45,7 @@ umbauen.
 ## Neuen Port freigeben
 
 ```yaml
-# inventory/group_vars/all.yml oder host_vars/<server>.yml
+# inventory/group_vars/all/main.yml oder host_vars/<server>.yml
 firewall_open_ports:
   - { port: 443, proto: tcp, comment: "HTTPS" }
 ```
@@ -92,13 +104,14 @@ nie.
 ### Notzugang über die Provider-Konsole
 
 Die Web-Konsole des Providers ist ein lokaler Login, kein SSH. Dort gelten
-die SSH-Regeln nicht. Weil kein User ein Passwort hat, brauchst du je nach
-Provider:
+die SSH-Regeln nicht.
 
-- ein **Rescue-System** (Neustart in ein Rettungs-Linux, Platte einhängen,
-  `authorized_keys` oder `sshd_config.d` korrigieren), oder
-- vorab ein **root-Passwort** nur für die Konsole: `sudo passwd root`.
-  SSH lässt root trotzdem nicht herein.
+- Im Modus `admin_sudo_mode: password` meldest du dich dort als Admin-User
+  mit dem sudo-Passwort an.
+- Im Modus `nopasswd` hat kein User ein Passwort. Dann brauchst du ein
+  **Rescue-System** (Neustart in ein Rettungs-Linux, Platte einhängen,
+  `authorized_keys` oder `sshd_config.d` korrigieren) oder ein
+  Konsolenpasswort für den Notfall-User (`breakglass_password_hash`).
 
 Probier den Notzugang einmal aus, bevor du ihn brauchst.
 

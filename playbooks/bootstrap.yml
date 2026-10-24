@@ -11,7 +11,7 @@
 #     --ask-pass --ask-become-pass
 #
 # Wichtig: ansible_user muss per -e gesetzt werden. "-u root" wirkt nicht, weil
-# group_vars/all.yml ansible_user setzt und Inventar-Variablen den Schalter -u
+# group_vars/all/main.yml ansible_user setzt und Inventar-Variablen den Schalter -u
 # schlagen.
 
 - name: Bootstrap - Admin-User anlegen
