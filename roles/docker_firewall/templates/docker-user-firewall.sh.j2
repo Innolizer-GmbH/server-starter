@@ -5,7 +5,6 @@
 set -euo pipefail
 
 LOG_ONLY="{{ 'yes' if docker_firewall_log_only | bool else 'no' }}"
-INTERNAL_NETS=({% for n in docker_firewall_internal_networks %}"{{ n }}" {% endfor %})
 TRUSTED_NETS=({% for n in docker_firewall_trusted_sources %}"{{ n }}" {% endfor %})
 
 # IPv4-Netze nur an iptables, IPv6-Netze nur an ip6tables geben.
@@ -26,22 +25,29 @@ apply() {
   # 1. Antworten auf bestehende Verbindungen
   "$ipt" -A DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 
-  # 2. Loopback, Docker-interne Netze, vertrauenswürdige Netze
+  # 2. Verkehr aus Containern: erkannt an der Schnittstelle, auf der er
+  #    hereinkommt (docker0, br-<id> der Compose-Netze), nicht an der
+  #    Absenderadresse. Ein Absender aus 172.16.0.0/12 kann auch ein fremder
+  #    Host im Netz des Providers sein.
+  "$ipt" -A DOCKER-USER -i docker0 -j RETURN
+  "$ipt" -A DOCKER-USER -i br-+ -j RETURN
+
+  # 3. Loopback und vertrauenswürdige Netze
   if [ "$ipt" = "iptables" ]; then
     "$ipt" -A DOCKER-USER -s 127.0.0.0/8 -j RETURN
   else
     "$ipt" -A DOCKER-USER -s ::1/128 -j RETURN
   fi
-  for n in "${INTERNAL_NETS[@]}" "${TRUSTED_NETS[@]}"; do
+  for n in "${TRUSTED_NETS[@]}"; do
     add_src "$ipt" "$n"
   done
 
-  # 3. Bewusst öffentliche Ports (Port im Container)
+  # 4. Bewusst öffentliche Ports (Port im Container)
 {% for p in docker_firewall_public_ports %}
   "$ipt" -A DOCKER-USER -p {{ p.proto | default('tcp') }} --dport {{ p.port }} -m conntrack --ctstate NEW -j RETURN
 {% endfor %}
 
-  # 4. Alles andere: protokollieren und (im Enforce-Modus) verwerfen
+  # 5. Alles andere: protokollieren und (im Enforce-Modus) verwerfen
   "$ipt" -A DOCKER-USER -m conntrack --ctstate NEW -m limit --limit 6/min -j LOG --log-prefix "[docker-fw-deny] " --log-level 4
   if [ "$LOG_ONLY" = "no" ]; then
     "$ipt" -A DOCKER-USER -m conntrack --ctstate NEW -j DROP

@@ -8,8 +8,8 @@ docker_stacks_dir: /opt/stacks
 docker_admin_in_group: true
 
 # Adressbereich für Docker-Netze. Docker nimmt nach 172.17-31 sonst
-# 192.168.0.0/16, das mit Heim- und Büronetzen kollidiert und von der
-# Rolle docker_firewall nicht als intern erkannt würde. Ein /14 in /24-Stücken
+# 192.168.0.0/16, das mit Heim- und Büronetzen kollidiert: Container
+# erreichen dann Geräte in einem gleich adressierten Netz nicht mehr. Ein /14 in /24-Stücken
 # reicht für 1024 Netze. Gilt nur für neu angelegte Netze.
 docker_address_pools:
   - { base: "172.20.0.0/14", size: 24 }

@@ -88,7 +88,8 @@ Zwei Schutzschichten:
    wichtigste Regel. `audit.yml` warnt bei jedem Container, der auf allen
    Adressen lauscht.
 2. **DOCKER-USER-Chain.** Docker sieht diese Chain genau dafür vor. Die Rolle
-   `docker_firewall` füllt sie: Antworten, Docker-interne Netze und
+   `docker_firewall` füllt sie: Antworten, Verkehr aus Containern (erkannt an
+   den Docker-Schnittstellen `docker0` und `br-*`, nicht am Absender) und
    `trusted_networks` dürfen durch, außerdem die Ports in
    `docker_firewall_public_ports`. Alles andere wird protokolliert und im
    Enforce-Modus verworfen.
@@ -126,9 +127,8 @@ Ein Neustart von Docker leert die Chain. Ein systemd-Drop-in für
 - Log-Begrenzung 3 x 10 MB pro Container. Ohne Begrenzung füllen Logs
   irgendwann die Platte.
 - `default-address-pools` 172.20.0.0/14: Docker weicht sonst nach 15 Netzen
-  auf 192.168.0.0/16 aus. Das kollidiert mit Heim- und Büronetzen und fällt
-  aus dem Bereich, den `docker_firewall` als intern kennt. Dann kämen
-  Container nicht mehr ins Internet.
+  auf 192.168.0.0/16 aus. Das kollidiert mit Heim- und Büronetzen, die
+  Container erreichen gleich adressierte Geräte dann nicht mehr.
 
 **Compose-Stacks beim Boot:** `systemctl enable --now compose@<ordner>`
 startet `/opt/stacks/<ordner>` beim Boot mit `docker compose up --wait`.

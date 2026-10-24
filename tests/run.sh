@@ -72,6 +72,7 @@ cadvisor_enabled: true
 backup_enabled: true
 backup_repository: /var/backups/borg-test
 backup_passphrase: "nur-fuer-den-test-0123456789"
+docker_firewall_log_only: false
 EOF
 if [ -f "$ROOT/tests/vars.yml" ]; then
   cat "$ROOT/tests/vars.yml" >>"$WORK/inventory/group_vars/all.yml"
@@ -124,6 +125,19 @@ step "Metriken nur lokal"
   || fail "Exporter liefern nicht oder lauschen nicht nur auf 127.0.0.1"
 echo "node-exporter und cadvisor liefern, nur auf 127.0.0.1"
 
+
+step "Docker-Firewall scharf"
+"${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/key" ops@127.0.0.1 \
+  'docker network create fwtest >/dev/null 2>&1 || true
+   docker run --rm --network fwtest alpine:3 wget -qO- -T 10 http://example.com | grep -q "<title>" \
+   && docker run --rm alpine:3 wget -qO- -T 10 http://example.com | grep -q "<title>" \
+   && docker run -d --name fwtest-web -p 8080:80 nginx:alpine >/dev/null && sleep 3' \
+  || fail "Container kommen im Enforce-Modus nicht ins Internet"
+IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NAME")"
+if docker run --rm alpine:3 wget -qO- -T 5 "http://$IP:8080" >/dev/null 2>&1; then
+  fail "veröffentlichter Container-Port ohne Freigabe ist von außen erreichbar"
+fi
+echo "Container erreichen das Internet, nicht freigegebener Port ist von außen zu"
 
 step "Restore-Test"
 ansible-playbook playbooks/restore-test.yml

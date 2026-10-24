@@ -7,14 +7,13 @@
 - name: Netze und Ports für DOCKER-USER prüfen
   ansible.builtin.assert:
     that:
-      - (docker_firewall_internal_networks + docker_firewall_trusted_sources)
+      - docker_firewall_trusted_sources
         | reject('match', _cidr_v4) | reject('match', _cidr_v6) | list | length == 0
       - docker_firewall_public_ports | rejectattr('port', 'integer') | list | length == 0
       - docker_firewall_public_ports | map(attribute='proto', default='tcp')
         | reject('in', ['tcp', 'udp']) | list | length == 0
     fail_msg: >-
-      Ungültiger Eintrag in docker_firewall_internal_networks,
-      docker_firewall_trusted_sources (= trusted_networks) oder
+      Ungültiger Eintrag in docker_firewall_trusted_sources (= trusted_networks) oder
       docker_firewall_public_ports. Erlaubt sind Netze wie "198.51.100.0/24" oder
       "2001:db8::/32" und Ports wie { port: 443, proto: tcp }.
     quiet: true

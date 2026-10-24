@@ -21,7 +21,5 @@ docker_firewall_trusted_sources: "{{ trusted_networks | default([]) }}"
 # Traefik hier 80 und 443 eintragen (docs/bausteine/traefik.md).
 docker_firewall_public_ports: []
 
-# Docker-interne Netze (Container untereinander und nach außen). Muss den
-# Bereich aus docker_address_pools und das Standardnetz 172.17.0.0/16 abdecken.
-docker_firewall_internal_networks:
-  - "172.16.0.0/12"
+# Verkehr aus Containern erkennt das Skript an der Schnittstelle (docker0,
+# br-*), nicht am Absender. Deshalb gibt es keine Liste interner Netze.

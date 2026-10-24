@@ -51,7 +51,7 @@
     - name: Dumps sind vollständige gzip-Dateien und nicht leer
       ansible.builtin.shell: |
         set -o pipefail
-        gzip -t "{{ item.path }}" && [ "$(gzip -dc "{{ item.path }}" | head -c 1000 | wc -c)" -gt 0 ]
+        gzip -t {{ item.path | quote }} && [ "$(gzip -dc {{ item.path | quote }} | head -c 1000 | wc -c)" -gt 0 ]
       args:
         executable: /bin/bash
       loop: "{{ _dumps.files }}"
