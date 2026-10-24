@@ -1,0 +1,39 @@
+---
+- name: cadvisor braucht Docker
+  ansible.builtin.assert:
+    that: docker_enabled | default(false) | bool
+    fail_msg: cadvisor_enabled setzt docker_enabled true voraus.
+    quiet: true
+
+- name: Verzeichnis für cadvisor
+  ansible.builtin.file:
+    path: "{{ docker_stacks_dir }}/cadvisor"
+    state: directory
+    owner: root
+    group: docker
+    mode: "0755"
+
+- name: Compose-Datei für cadvisor
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ docker_stacks_dir }}/cadvisor/compose.yml"
+    owner: root
+    group: docker
+    mode: "0644"
+  notify: restart cadvisor
+
+- name: cadvisor starten
+  ansible.builtin.systemd:
+    name: compose@cadvisor
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: UFW - Prometheus darf cadvisor abfragen
+  community.general.ufw:
+    rule: allow
+    src: "{{ item }}"
+    port: "{{ cadvisor_port | string }}"
+    proto: tcp
+    comment: cadvisor
+  loop: "{{ metrics_allowed_sources | default([]) }}"

@@ -1,0 +1,18 @@
+---
+# Notfall-User ("Break-Glass"). Ein zweiter Weg auf den Server, wenn der
+# Alltags-Zugang nicht mehr geht: Admin-Schlüssel verloren, Laptop weg,
+# admin_user versehentlich kaputt konfiguriert. Hintergrund und Ablauf:
+# docs/bausteine/zugang.md, Abschnitt Notfallzugang.
+breakglass_enabled: false
+breakglass_user: emergency
+
+# Eigene Schlüssel, NICHT die Alltags-Schlüssel aus admin_ssh_keys. Der
+# private Schlüssel liegt offline (Passwort-Manager, Tresor, Hardware-Schlüssel
+# in der Schublade) und wird nur im Notfall benutzt.
+breakglass_ssh_keys: []
+
+# Optional: Passwort-Hash für den Login an der Provider-Konsole (nicht SSH,
+# Passwort-Login über SSH bleibt aus). Erzeugen mit `openssl passwd -6` und
+# verschlüsselt ablegen, z. B. breakglass_password_hash: "{{ vault_breakglass_password_hash }}".
+# Leer = kein Passwort, Konsole nur über das Rescue-System des Providers.
+breakglass_password_hash: ""

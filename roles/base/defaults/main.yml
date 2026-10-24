@@ -1,0 +1,19 @@
+---
+timezone: Europe/Berlin
+
+# Grundausstattung jedes Servers.
+base_packages:
+  - curl
+  - git
+  - htop
+  - jq
+  - nano
+  - rsync
+  - ufw
+
+# Zusätzliche Pakete pro Gruppe oder Server.
+extra_packages: []
+
+# Beim Lauf alle Pakete aktualisieren (apt upgrade "safe"). Für reproduzierbare
+# Läufe ohne Updates auf false setzen und playbooks/update.yml nutzen.
+base_upgrade_packages: true

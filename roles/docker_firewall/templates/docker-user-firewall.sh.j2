@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Füllt die DOCKER-USER-Chain, damit veröffentlichte Container-Ports einer
+# Firewall-Policy unterliegen. Idempotent: leert die Chain und baut sie neu.
+set -euo pipefail
+
+LOG_ONLY="{{ 'yes' if docker_firewall_log_only | bool else 'no' }}"
+INTERNAL_NETS=({% for n in docker_firewall_internal_networks %}"{{ n }}" {% endfor %})
+TRUSTED_NETS=({% for n in docker_firewall_trusted_sources %}"{{ n }}" {% endfor %})
+
+# IPv4-Netze nur an iptables, IPv6-Netze nur an ip6tables geben.
+add_src() {
+  local ipt="$1" net="$2"
+  case "$ipt:$net" in
+    ip6tables:*.*) return 0 ;;
+    iptables:*:*)  return 0 ;;
+  esac
+  "$ipt" -A DOCKER-USER -s "$net" -j RETURN
+}
+
+apply() {
+  local ipt="$1"
+  "$ipt" -N DOCKER-USER 2>/dev/null || true
+  "$ipt" -F DOCKER-USER
+
+  # 1. Antworten auf bestehende Verbindungen
+  "$ipt" -A DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+
+  # 2. Loopback, Docker-interne Netze, vertrauenswürdige Netze
+  if [ "$ipt" = "iptables" ]; then
+    "$ipt" -A DOCKER-USER -s 127.0.0.0/8 -j RETURN
+  else
+    "$ipt" -A DOCKER-USER -s ::1/128 -j RETURN
+  fi
+  for n in "${INTERNAL_NETS[@]}" "${TRUSTED_NETS[@]}"; do
+    add_src "$ipt" "$n"
+  done
+
+  # 3. Bewusst öffentliche Ports (Port im Container)
+{% for p in docker_firewall_public_ports %}
+  "$ipt" -A DOCKER-USER -p {{ p.proto | default('tcp') }} --dport {{ p.port }} -m conntrack --ctstate NEW -j RETURN
+{% endfor %}
+
+  # 4. Alles andere: protokollieren und (im Enforce-Modus) verwerfen
+  "$ipt" -A DOCKER-USER -m conntrack --ctstate NEW -m limit --limit 6/min -j LOG --log-prefix "[docker-fw-deny] " --log-level 4
+  if [ "$LOG_ONLY" = "no" ]; then
+    "$ipt" -A DOCKER-USER -m conntrack --ctstate NEW -j DROP
+  fi
+  "$ipt" -A DOCKER-USER -j RETURN
+}
+
+apply iptables
+# IPv6 nur, wenn Docker die Chain dort angelegt hat.
+if ip6tables -L DOCKER-USER -n >/dev/null 2>&1; then
+  apply ip6tables
+fi
+
+logger -t docker-fw "DOCKER-USER gesetzt (log_only=${LOG_ONLY})"

@@ -1,0 +1,18 @@
+---
+# Grafana Alloy sammelt Logs (Journal und Docker-Container) und schickt sie an
+# einen Loki-Server. Alloy statt Promtail: Promtail ist seit 02.03.2026 End of
+# Life, Grafana empfiehlt Alloy als Nachfolger
+# (https://grafana.com/docs/loki/latest/send-data/promtail/).
+alloy_enabled: false
+# Version am 2026-10-24 per "alloy --version" im Image geprüft (Release
+# v1.21.2). Das Image basiert auf Ubuntu; eine kleinere Variante bietet
+# Grafana nicht an.
+alloy_image: grafana/alloy:v1.21.2
+
+# Push-Adresse des Loki-Servers, z. B. "http://10.8.0.1:3100/loki/api/v1/push"
+# (über VPN). Pflicht, wenn alloy_enabled. Loki selbst ist nicht Teil dieser
+# Rolle, siehe docs/bausteine/logging-metriken.md.
+alloy_loki_url: ""
+
+# Weboberfläche von Alloy (Status, Fehlersuche). Nur lokal.
+alloy_http_listen: "127.0.0.1:12345"

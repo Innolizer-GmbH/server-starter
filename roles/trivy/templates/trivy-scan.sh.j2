@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Scannt die Images aller laufenden Container und meldet nur NEUE Funde
+# (Image + CVE + Paket) gegenüber dem letzten Lauf. Ergebnis:
+#   {{ trivy_state_dir }}/report.txt     alle aktuellen Funde, lesbar
+#   {{ trivy_state_dir }}/findings.txt   Vergleichsbasis für den nächsten Lauf
+set -euo pipefail
+
+STATE="{{ trivy_state_dir }}"
+SEVERITY="{{ trivy_severity }}"
+ARGS=(--quiet --severity "$SEVERITY" --format json{% if trivy_ignore_unfixed | bool %} --ignore-unfixed{% endif %})
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+: > "$WORK/findings.txt"
+errors=0
+
+trivy image --download-db-only --quiet
+
+# Ein Image pro Zeile, doppelte nur einmal scannen.
+mapfile -t IMAGES < <(docker ps --format '{% raw %}{{.Image}}{% endraw %}' | sort -u)
+
+for image in "${IMAGES[@]}"; do
+  # Ein Scan-Fehler darf nicht still einen Container aus dem Bericht nehmen.
+  if ! trivy image "${ARGS[@]}" "$image" > "$WORK/scan.json" 2> "$WORK/err.txt"; then
+    errors=$((errors + 1))
+    echo "Scan fehlgeschlagen: $image: $(head -c 300 "$WORK/err.txt")" >&2
+    continue
+  fi
+  jq -r --arg img "$image" '
+    .Results[]? | .Vulnerabilities[]? |
+    [$img, .VulnerabilityID, .PkgName, .Severity, (.InstalledVersion // ""), (.FixedVersion // "-")] | @tsv
+  ' "$WORK/scan.json" >> "$WORK/findings.txt"
+done
+
+sort -u -o "$WORK/findings.txt" "$WORK/findings.txt"
+
+# Neu = in diesem Lauf, aber nicht im letzten. Verglichen werden Image, CVE
+# und Paket; eine geänderte Versionsnummer allein ist kein neuer Fund.
+FIRST_RUN=no
+[ -f "$STATE/findings.txt" ] || FIRST_RUN=yes
+touch "$STATE/findings.txt"
+cut -f1-3 "$STATE/findings.txt" | sort -u > "$WORK/old.keys"
+NEW=$(awk -F'\t' 'NR==FNR {seen[$0]=1; next} !(($1"\t"$2"\t"$3) in seen)' "$WORK/old.keys" "$WORK/findings.txt")
+
+{
+  echo "Trivy-Scan $(date -Is), Schweregrad $SEVERITY, $(wc -l < "$WORK/findings.txt") Funde, $errors Scan-Fehler"
+  echo
+  column -t -s $'\t' "$WORK/findings.txt" || true
+} > "$STATE/report.txt"
+cp "$WORK/findings.txt" "$STATE/findings.txt"
+
+total=$(wc -l < "$WORK/findings.txt")
+logger -t trivy-scan "$total Funde ($SEVERITY), $errors Scan-Fehler, Bericht: $STATE/report.txt"
+
+if [ "$FIRST_RUN" = yes ]; then
+  # Beim ersten Lauf ist alles "neu". Nur zusammenfassen statt hunderte Zeilen.
+  /usr/local/bin/server-notify "Trivy: erster Scan" "$total Funde ($SEVERITY). Bericht: $STATE/report.txt"
+elif [ -n "$NEW" ]; then
+  count=$(printf '%s\n' "$NEW" | wc -l)
+  /usr/local/bin/server-notify "Trivy: $count neue Schwachstellen" \
+    "$(printf '%s\n' "$NEW" | cut -f1,2,4,6 | head -20)
+Alle Funde: $STATE/report.txt"
+fi
+
+if [ "$errors" -gt 0 ]; then
+  /usr/local/bin/server-notify "Trivy: Scan-Fehler" "$errors Images konnten nicht gescannt werden. journalctl -u trivy-scan"
+  exit 1
+fi

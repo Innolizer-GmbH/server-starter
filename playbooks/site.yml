@@ -1,0 +1,81 @@
+---
+# Server-Grundabsicherung. Idempotent: darf beliebig oft laufen und bringt den
+# Server jedes Mal in den Soll-Zustand zurück.
+#
+#   ansible-playbook playbooks/site.yml -l web01 --check --diff   # Vorschau
+#   ansible-playbook playbooks/site.yml -l web01                  # Anwenden
+#   ansible-playbook playbooks/site.yml -l web01 --tags ssh       # nur ein Teil
+#
+# Bei Änderungen an SSH: eine zweite SSH-Sitzung offen halten, bis du einen
+# neuen Login erfolgreich getestet hast.
+
+- name: Server-Grundabsicherung
+  hosts: all
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Betriebssystem prüfen
+      ansible.builtin.assert:
+        that: >-
+          ansible_facts['distribution'] == 'Ubuntu'
+          or (allow_unsupported_os | default(false) | bool)
+        fail_msg: >-
+          {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+          ist nicht getestet. Getestet ist Ubuntu LTS. Wer es trotzdem versuchen will:
+          -e allow_unsupported_os=true und das Ergebnis mit audit.yml prüfen.
+        quiet: true
+      tags: always
+
+    - name: site.yml läuft als admin_user, nicht als root
+      ansible.builtin.assert:
+        that: ansible_user == admin_user
+        fail_msg: >-
+          ansible_user ist "{{ ansible_user }}". Nach dem Bootstrap läuft Ansible als
+          {{ admin_user }}. Erst playbooks/bootstrap.yml ausführen.
+        quiet: true
+      tags: always
+
+  roles:
+    - role: admin_user
+      tags: [admin_user, ssh]
+    - role: breakglass
+      tags: [breakglass, ssh]
+      when: breakglass_enabled | default(false) | bool
+    - role: base
+      tags: base
+    - role: ssh_hardening
+      tags: ssh
+    - role: firewall
+      tags: firewall
+    - role: fail2ban
+      tags: fail2ban
+      when: fail2ban_enabled | default(true) | bool
+    - role: sysctl_hardening
+      tags: sysctl
+    - role: unattended_upgrades
+      tags: updates
+    - role: docker
+      tags: docker
+      when: docker_enabled | bool
+    - role: docker_firewall
+      tags: [docker, docker_firewall]
+      when: docker_enabled | bool and docker_firewall_enabled | bool
+    # Meldungen für Backup und Trivy (notify_url, sonst nur Journal)
+    - role: notify
+      tags: [notify, backup, trivy]
+    - role: trivy
+      tags: trivy
+      when: trivy_enabled | bool
+    - role: node_exporter
+      tags: [monitoring, node_exporter]
+      when: node_exporter_enabled | bool
+    - role: cadvisor
+      tags: [monitoring, cadvisor]
+      when: cadvisor_enabled | bool
+    - role: alloy
+      tags: [monitoring, alloy]
+      when: alloy_enabled | bool
+    - role: backup
+      tags: backup
+      when: backup_enabled | bool

@@ -1,0 +1,96 @@
+---
+# Installation aus dem offiziellen Docker-Repository, wie unter
+# https://docs.docker.com/engine/install/ubuntu/ beschrieben.
+
+- name: Verzeichnis für apt-Schlüssel
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Docker-GPG-Schlüssel
+  ansible.builtin.get_url:
+    url: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg"
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+    force: false
+
+# deb822_repository braucht die Python-Bibliothek "debian" auf dem Server.
+- name: python3-debian für deb822_repository
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+
+- name: Docker-Repository
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: [deb]
+    uris: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}"
+    suites: ["{{ ansible_facts['distribution_release'] }}"]
+    components: [stable]
+    architectures: ["{{ _docker_arch[ansible_facts['architecture']] | default(ansible_facts['architecture']) }}"]
+    signed_by: /etc/apt/keyrings/docker.asc
+    state: present
+  vars:
+    _docker_arch:
+      x86_64: amd64
+      aarch64: arm64
+
+- name: Docker installieren
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+
+# live-restore: Container laufen weiter, wenn der Docker-Dienst neu startet
+#   (z. B. bei einem Update von docker-ce).
+# log-opts: ohne Begrenzung wachsen Container-Logs, bis die Platte voll ist.
+- name: Docker-Daemon konfigurieren
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+    content: "{{ _docker_daemon | to_nice_json }}\n"
+  vars:
+    _docker_daemon:
+      live-restore: true
+      log-driver: json-file
+      log-opts:
+        max-size: 10m
+        max-file: "3"
+      default-address-pools: "{{ docker_address_pools }}"
+  notify: restart docker
+
+- name: Docker starten
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: admin_user in die docker-Gruppe
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: docker
+    append: true
+  when: docker_admin_in_group | bool
+
+- name: Verzeichnis für Compose-Stacks
+  ansible.builtin.file:
+    path: "{{ docker_stacks_dir }}"
+    state: directory
+    owner: root
+    group: docker
+    mode: "0775"
+
+# Startet Stacks beim Boot in der richtigen Reihenfolge. Dockers eigene
+# restart-Policy startet alle Container parallel und ignoriert depends_on.
+# Aktivieren pro Stack: systemctl enable --now compose@<ordnername>
+- name: systemd-Vorlage für Compose-Stacks
+  ansible.builtin.template:
+    src: compose@.service.j2
+    dest: /etc/systemd/system/compose@.service
+    mode: "0644"
+  notify: reload systemd

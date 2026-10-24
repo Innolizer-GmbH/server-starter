@@ -1,0 +1,8 @@
+---
+- name: Benachrichtigungs-Skript
+  ansible.builtin.template:
+    src: server-notify.sh.j2
+    dest: /usr/local/bin/server-notify
+    owner: root
+    group: root
+    mode: "0750"

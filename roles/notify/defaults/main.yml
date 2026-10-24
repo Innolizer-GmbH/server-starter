@@ -1,0 +1,7 @@
+---
+# Wohin Meldungen von Backup und Trivy gehen. Leer = nur ins Journal
+# (journalctl -t server-notify). Empfohlen: ein ntfy-Topic
+# (https://ntfy.sh/<geheimer-name> oder ein eigener ntfy-Server); jede URL,
+# die einen POST mit Text annimmt, funktioniert ebenso.
+# Enthält die URL ein Token, gehört sie in die verschlüsselte vault.yml.
+notify_url: ""

@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Werkzeuge
+        run: pip install ansible==14.5.0 ansible-lint==26.10.1
+      - name: ansible-lint
+        run: ansible-lint
+      - name: Syntax-Check
+        run: for p in playbooks/*.yml; do ansible-playbook --syntax-check "$p"; done
+      - name: Keine typografischen Zeichen
+        # Gedankenstriche und geschwungene Anführungszeichen brechen
+        # Windows-Skripte (PowerShell 5.1 liest UTF-8 ohne BOM als CP1252).
+        run: |
+          if grep -rnP '[\x{2013}\x{2014}\x{201C}\x{201D}\x{201E}\x{2018}\x{2019}\x{00B7}\x{2026}]' --exclude-dir=.git .; then
+            echo "Typografische Zeichen gefunden"; exit 1
+          fi
+
+  e2e:
+    needs: lint
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ["24.04"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Ansible
+        run: |
+          pip install ansible==14.5.0
+          ansible-galaxy collection install -r requirements.yml
+      - name: Ende-zu-Ende-Test gegen Ubuntu ${{ matrix.ubuntu }}
+        run: UBUNTU_VERSION=${{ matrix.ubuntu }} tests/run.sh

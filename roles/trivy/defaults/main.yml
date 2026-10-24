@@ -1,0 +1,21 @@
+---
+# Wöchentlicher Schwachstellen-Scan aller laufenden Container-Images.
+# Standard: an, sobald Docker an ist.
+trivy_enabled: "{{ docker_enabled | default(false) }}"
+
+# Version am 2026-10-24 geprüft (GitHub-Release v0.76.1). Die Prüfsumme der
+# .deb-Datei kommt aus der checksums.txt desselben Releases.
+trivy_version: "0.76.1"
+
+trivy_severity: "HIGH,CRITICAL"
+
+# Nur Funde melden, für die es eine korrigierte Version gibt. Funde ohne
+# Korrektur kannst du nicht beheben, sie würden jede Woche wiederkommen und
+# die wichtigen Meldungen übertönen. Im Bericht unter /var/lib/trivy-scan/
+# stehen trotzdem alle.
+trivy_ignore_unfixed: true
+
+trivy_schedule: "Sun *-*-* 06:00"
+trivy_randomized_delay: "30m"
+
+trivy_state_dir: /var/lib/trivy-scan

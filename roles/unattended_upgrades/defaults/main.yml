@@ -1,0 +1,26 @@
+---
+# Automatisch installiert werden nur Sicherheitsupdates. Das sind die
+# Security-Quellen aus Ubuntus eigener 50unattended-upgrades; ESM greift nur
+# mit Ubuntu Pro und schadet sonst nicht.
+unattended_upgrades_origins:
+  - "${distro_id}:${distro_codename}-security"
+  - "${distro_id}ESMApps:${distro_codename}-apps-security"
+  - "${distro_id}ESM:${distro_codename}-infra-security"
+
+# Kernel- und libc-Updates wirken erst nach einem Neustart. Ohne automatischen
+# Neustart musst du selbst neu starten (playbooks/update.yml macht das
+# kontrolliert). Mit true startet der Server zur angegebenen Uhrzeit neu,
+# wenn ein Update es verlangt. Bei mehreren Servern die Zeiten staffeln.
+unattended_upgrades_automatic_reboot: false
+unattended_upgrades_automatic_reboot_time: "03:30"
+
+unattended_upgrades_remove_unused_deps: true
+
+# Zwei Timer wie bei Ubuntu: apt-daily lädt Paketlisten und Pakete,
+# apt-daily-upgrade installiert. Der Download muss vorher fertig sein, sonst
+# installiert der Upgrade-Lauf mit den Listen vom Vortag. Deshalb versetzt:
+# Download ab 01:00 (+ bis 30 min Zufall), Installation ab 02:00 (+ bis 30 min).
+unattended_upgrades_download_oncalendar: "*-*-* 01:00"
+unattended_upgrades_download_randomized_delay: "30m"
+unattended_upgrades_timer_oncalendar: "*-*-* 02:00"
+unattended_upgrades_timer_randomized_delay: "30m"

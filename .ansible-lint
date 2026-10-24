@@ -1,0 +1,12 @@
+---
+# Regeln, die hier bewusst abgeschaltet sind:
+# - name[casing]: Task-Namen sind deutsch und beginnen teils mit Paketnamen
+#   wie "sshd" oder "apt".
+# - var-naming[no-role-prefix]: Variablen wie admin_user, trusted_networks oder
+#   ssh_allow_users werden von mehreren Rollen gelesen und heißen deshalb
+#   bewusst ohne Rollen-Präfix.
+skip_list:
+  - name[casing]
+  - var-naming[no-role-prefix]
+exclude_paths:
+  - collections/

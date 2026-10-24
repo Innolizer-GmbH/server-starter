@@ -1,0 +1,6 @@
+---
+# Installieren mit:
+#   ansible-galaxy collection install -r requirements.yml
+collections:
+  # ufw-Modul (Rolle firewall)
+  - name: community.general

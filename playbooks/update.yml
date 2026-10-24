@@ -1,0 +1,43 @@
+---
+# Alle Pakete aktualisieren und bei Bedarf NEU STARTEN, ein Server nach dem
+# anderen. Der Neustart ist Standard: Kernel- und libc-Updates wirken erst
+# danach. Wer gerade nicht neu starten darf, setzt -e allow_reboot=false. Fällt einer nach dem Neustart aus, bricht der Lauf ab, bevor der
+# nächste Server dran ist.
+#
+#   ansible-playbook playbooks/update.yml
+#   ansible-playbook playbooks/update.yml -e allow_reboot=false   # nur Pakete
+
+- name: Pakete aktualisieren
+  hosts: all
+  become: true
+  serial: 1
+  any_errors_fatal: true
+
+  vars:
+    allow_reboot: true
+
+  tasks:
+    - name: Alle Pakete aktualisieren
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        autoremove: true
+
+    - name: Neustart nötig?
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: _reboot
+
+    - name: Neu starten
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      when:
+        - _reboot.stat.exists
+        - allow_reboot | bool
+
+    - name: Hinweis
+      ansible.builtin.debug:
+        msg: "Neustart steht noch aus."
+      when:
+        - _reboot.stat.exists
+        - not (allow_reboot | bool)

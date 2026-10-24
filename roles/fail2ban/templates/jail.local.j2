@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+
+[DEFAULT]
+bantime  = {{ fail2ban_bantime }}
+findtime = {{ fail2ban_findtime }}
+maxretry = {{ fail2ban_maxretry }}
+ignoreip = 127.0.0.0/8 ::1 {{ (fail2ban_ignoreip + trusted_networks) | join(' ') }}
+
+[sshd]
+enabled = true
+backend = systemd
+{% if fail2ban_recidive_enabled | bool %}
+
+[recidive]
+enabled = true
+{% endif %}

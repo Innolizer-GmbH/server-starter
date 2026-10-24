@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Schickt eine Meldung an notify_url und immer auch ins Journal.
+#   server-notify "<Titel>" "<Text>"
+# Titel und Text als einfache Argumente übergeben, nie als selbst gebautes
+# JSON: Aufrufer wie borgmatic setzen Werte mit Anführungszeichen ein, und ein
+# kaputtes JSON lässt die Meldung still verschwinden.
+set -u
+
+TITLE="[$(hostname)] ${1:-Meldung}"
+BODY="${2:-}"
+URL="{{ notify_url }}"
+
+logger -t server-notify "$TITLE: $BODY"
+
+if [ -n "$URL" ]; then
+  # ntfy liest den Titel aus dem Header, andere Empfänger ignorieren ihn.
+  if ! curl -fsS -m 15 -o /dev/null -H "Title: $TITLE" --data-binary "$BODY" "$URL"; then
+    logger -t server-notify "FEHLER: Meldung an notify_url nicht zugestellt"
+    exit 1
+  fi
+fi

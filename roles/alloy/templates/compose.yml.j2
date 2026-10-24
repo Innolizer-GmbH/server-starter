@@ -1,0 +1,30 @@
+# {{ ansible_managed }}
+services:
+  alloy:
+    image: {{ alloy_image }}
+    container_name: alloy
+    restart: unless-stopped
+    # Host-Netz: Loki ist oft nur über VPN erreichbar, und die Weboberfläche
+    # soll nur auf {{ alloy_http_listen }} lauschen.
+    network_mode: host
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - run
+      - --server.http.listen-addr={{ alloy_http_listen }}
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data
+      # Journal des Hosts (systemd, SSH, sudo, Kernel)
+      - /var/log/journal:/var/log/journal:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+      # Container-Logs. Der Docker-Socket ist root-gleichwertig, auch mit :ro
+      # (das schützt nur die Datei, nicht die API). Alloy ist nicht von außen
+      # erreichbar; trotzdem bewusst abwägen, siehe docs/bausteine/logging-metriken.md.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  alloy_data:

@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+# Wird bei jedem Ansible-Lauf überschrieben. Änderungen in
+# roles/ssh_hardening vornehmen.
+#
+# sshd nimmt pro Option den ERSTEN gefundenen Wert. Drop-ins werden
+# alphabetisch gelesen, 00- gewinnt daher gegen spätere Dateien.
+
+# Anmeldung nur per Schlüssel
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+AuthenticationMethods publickey
+
+# Kein direkter root-Login, nur diese User
+PermitRootLogin no
+AllowUsers {{ ssh_allow_users | join(' ') }}
+
+# Weniger Angriffsfläche
+X11Forwarding no
+AllowTcpForwarding {{ 'yes' if ssh_allow_tcp_forwarding | bool else 'no' }}
+AllowAgentForwarding {{ 'yes' if ssh_allow_agent_forwarding | bool else 'no' }}
+PermitTunnel no
+PermitUserEnvironment no
+
+# Halb geöffnete Logins und tote Sitzungen nicht ewig halten
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2

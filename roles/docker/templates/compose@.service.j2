@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+# Compose-Stack aus {{ docker_stacks_dir }}/<name> beim Boot starten.
+#   systemctl enable --now compose@<name>
+[Unit]
+Description=Docker Compose Stack %i
+After=docker.service network-online.target
+# Wants statt Requires: Requires würde jeden Neustart von docker.service an
+# diese Unit weitergeben (man systemd.unit) und den Stack per "compose stop"
+# anhalten. Mit Wants laufen die Container dank live-restore weiter.
+Wants=network-online.target docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ docker_stacks_dir }}/%i
+ExecStart=/usr/bin/docker compose up -d --wait --wait-timeout 180
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=300
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

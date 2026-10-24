@@ -1,0 +1,24 @@
+---
+# python3-systemd: die sshd-Jail liest das Journal statt /var/log/auth.log.
+# Das funktioniert auch auf Systemen ohne rsyslog.
+- name: fail2ban installieren
+  ansible.builtin.apt:
+    name:
+      - fail2ban
+      - python3-systemd
+    state: present
+
+- name: fail2ban-Konfiguration
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart fail2ban
+
+- name: fail2ban starten
+  ansible.builtin.systemd:
+    name: fail2ban
+    enabled: true
+    state: started

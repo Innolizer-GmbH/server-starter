@@ -1,0 +1,40 @@
+---
+# Ohne diesen Check sperrt AllowUsers den User aus, mit dem Ansible gerade
+# arbeitet, und der nächste Lauf erreicht den Server nicht mehr.
+- name: Ansible-User muss sich weiter anmelden dürfen
+  ansible.builtin.assert:
+    that: ansible_user in ssh_allow_users
+    fail_msg: >-
+      ansible_user "{{ ansible_user }}" fehlt in ssh_allow_users
+      ({{ ssh_allow_users | join(', ') }}). Das würde Ansible aussperren.
+    quiet: true
+
+# Cloud-Images legen eigene Drop-ins an, teils mit PasswordAuthentication yes
+# (50-cloud-init.conf, je nach Image 60-cloudimg-settings.conf). sshd nimmt
+# pro Option den ERSTEN gefundenen Wert (man sshd_config), Drop-ins werden
+# alphabetisch gelesen. Unser 00- gewinnt deshalb immer; die fremden Dateien
+# entfernen wir trotzdem, damit niemand beim Lesen getäuscht wird.
+- name: Konkurrierende Cloud-Init-Drop-ins entfernen
+  ansible.builtin.file:
+    path: "/etc/ssh/sshd_config.d/{{ item }}"
+    state: absent
+  loop:
+    - 50-cloud-init.conf
+    - 60-cloudimg-settings.conf
+  notify: restart ssh
+
+- name: sshd-Härtung als Drop-in
+  ansible.builtin.template:
+    src: 00-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: restart ssh
+
+# validate oben prüft nur die einzelne Datei. Hier die gesamte Konfiguration,
+# bevor der Handler sshd neu startet.
+- name: Gesamte sshd-Konfiguration prüfen
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false

@@ -1,0 +1,51 @@
+---
+# Tägliches, verschlüsseltes Backup mit borgmatic (Borg). Pflicht, sobald
+# Dienste oder Daten auf dem Server liegen: docs/bausteine/backup.md.
+backup_enabled: false
+
+# Ziel-Repository. Beispiele:
+#   Hetzner Storage Box: "ssh://u123456@u123456.your-storagebox.de:23/./backups/{{ inventory_hostname }}"
+#   eigener Server:      "ssh://borg@backup.example.com/srv/borg/{{ inventory_hostname }}"
+# Ein lokaler Pfad geht technisch auch, ist aber kein Backup (gleiche Platte).
+backup_repository: ""
+
+# Passphrase des Repositorys. Verschlüsselt ablegen:
+#   backup_passphrase: "{{ vault_backup_passphrase }}"
+# Zusätzlich außerhalb des Servers aufbewahren (Passwort-Manager). Ohne sie
+# ist das Backup wertlos, wenn der Server weg ist.
+backup_passphrase: ""
+
+# Was gesichert wird. Datenbanken NICHT über ihre Dateien sichern, sondern
+# über backup_postgres_dumps / backup_before_commands.
+backup_source_directories:
+  - /etc
+  - /opt/stacks
+  - /var/backups/staging
+backup_exclude_patterns: []
+
+# PostgreSQL in Docker: vor jedem Backup per pg_dump in den Staging-Ordner.
+#   - { container: nextcloud-postgres, user: nextcloud, database: nextcloud }
+backup_postgres_dumps: []
+
+# Weitere Befehle vor dem Backup (z. B. MySQL-Dump, "docker cp"). Ergebnis
+# nach /var/backups/staging schreiben. Jeder Befehl muss bei Fehler mit
+# Exit-Code != 0 enden, sonst bricht das Backup nicht ab.
+backup_before_commands: []
+
+# Aufbewahrung. Bei personenbezogenen Daten mit den Löschpflichten abgleichen.
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 6
+
+# 00:30: vor den automatischen Updates (ab 01:00) und einem möglichen
+# Neustart, damit das Backup nicht mittendrin abbricht.
+backup_schedule: "*-*-* 00:30"
+
+# Dead Man's Switch: URL, die borgmatic bei Start, Erfolg und Fehler anpingt
+# (Format von healthchecks.io, z. B. https://hc-ping.com/<uuid>). Meldet auch,
+# wenn das Backup gar nicht mehr läuft. Leer = aus.
+backup_healthcheck_url: ""
+
+# Betriebsziel für playbooks/audit.yml: das letzte erfolgreiche Backup darf
+# höchstens so alt sein. 26 h = täglich plus Spielraum für Verspätung.
+backup_max_age_hours: 26

@@ -1,0 +1,11 @@
+---
+# Öffentlich erreichbare Ports zusätzlich zu SSH.
+# Format: { port: 443, proto: tcp, comment: "HTTPS" }
+firewall_open_ports: []
+
+# Netze mit Zugriff auf ALLE Ports (Büro, VPN). So eng wie möglich fassen.
+trusted_networks: []
+
+# Freie Regeln für Sonderfälle, z. B. ein Port nur aus einem bestimmten Netz:
+# - { rule: allow, from: "198.51.100.0/24", port: 5432, proto: tcp, comment: "Postgres vom Büro" }
+firewall_extra_rules: []

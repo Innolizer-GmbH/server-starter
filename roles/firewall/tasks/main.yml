@@ -1,0 +1,48 @@
+---
+# Reihenfolge ist wichtig: SSH wird erlaubt, BEVOR die Firewall mit
+# "default deny" eingeschaltet wird. Andersherum sperrt der Lauf sich selbst aus.
+#
+# ACHTUNG Docker: Ports, die ein Container per "ports:" veröffentlicht, laufen
+# an UFW vorbei. Dafür gibt es die Rolle docker_firewall.
+
+- name: UFW - SSH erlauben
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+    comment: SSH
+
+- name: UFW - Öffentliche Ports
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port | string }}"
+    proto: "{{ item.proto | default('tcp') }}"
+    comment: "{{ item.comment | default(omit) }}"
+  loop: "{{ firewall_open_ports }}"
+
+- name: UFW - Vertrauenswürdige Netze
+  community.general.ufw:
+    rule: allow
+    src: "{{ item }}"
+    comment: Trusted network
+  loop: "{{ trusted_networks }}"
+
+- name: UFW - Zusätzliche Regeln
+  community.general.ufw:
+    rule: "{{ item.rule | default('allow') }}"
+    src: "{{ item.from | default(omit) }}"
+    port: "{{ item.port | string }}"
+    proto: "{{ item.proto | default(omit) }}"
+    comment: "{{ item.comment | default(omit) }}"
+  loop: "{{ firewall_extra_rules }}"
+
+- name: UFW - Ausgehend erlauben
+  community.general.ufw:
+    direction: outgoing
+    default: allow
+
+- name: UFW - Eingehend verbieten und einschalten
+  community.general.ufw:
+    state: enabled
+    direction: incoming
+    default: deny

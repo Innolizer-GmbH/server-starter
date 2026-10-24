@@ -1,0 +1,14 @@
+---
+node_exporter_enabled: false
+# Version am 2026-10-24 per Image-Label/--version geprüft (Release v1.12.1).
+# Minimales Image auf Basis von busybox, kein kleineres verfügbar.
+node_exporter_image: quay.io/prometheus/node-exporter:v1.12.1
+node_exporter_port: 9100
+
+# Gemeinsam mit cadvisor: Adresse, auf der die Exporter lauschen.
+# 127.0.0.1 = nur lokal (z. B. für einen Prometheus auf demselben Server).
+# Für einen zentralen Prometheus die VPN-Adresse dieses Servers eintragen,
+# NIE 0.0.0.0: Metriken verraten Versionen, Pfade und Auslastung.
+metrics_listen_address: 127.0.0.1
+# Quellen (Prometheus-Server), die per UFW auf die Exporter-Ports dürfen.
+metrics_allowed_sources: []

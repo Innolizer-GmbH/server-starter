@@ -1,0 +1,188 @@
+# Server-Starter
+
+[![CI](https://github.com/Innolizer-GmbH/server-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/Innolizer-GmbH/server-starter/actions/workflows/ci.yml)
+
+Ein Ansible-Startpaket, das einen frischen Ubuntu-Server in einen sauber
+abgesicherten Grundzustand bringt, und ein Onboarding-Workflow für
+Claude Code, der das Paket auf deine Umgebung zuschneidet: Er fragt ab, was
+du brauchst (Domains und Zertifikate, CrowdSec, VPN, Backup, Monitoring,
+Dienste), hält die Entscheidungen fest und baut die passenden Bausteine
+Schritt für Schritt mit dir.
+
+Entstanden aus dem Betrieb einer produktiven Server-Landschaft. Was hier
+drinsteht, hat sich bewährt, und mehrere Schutzmechanismen sind Lehren aus
+echten Ausfällen und Aussperr-Vorfällen.
+
+## Status
+
+**Version 0.x, Vorabversion.** Getestet mit Ubuntu 24.04 LTS, automatisch bei
+jeder Änderung (siehe `tests/run.sh`: Bootstrap, Absicherung, zweiter Lauf
+ohne Änderungen, Audit, Backup mit Restore-Test, Prüfung der Logins von
+außen). Andere Versionen und Distributionen sind nicht getestet.
+
+Es gibt keinen Support und keine zugesicherten Reaktionszeiten. Fragen und
+Fehler gern als Issue, Sicherheitslücken bitte nach [SECURITY.md](SECURITY.md).
+Nutze einen festen Release-Stand (Tag), nicht den aktuellen `main`.
+
+## Was du bekommst
+
+| Bereich | Was passiert |
+|---|---|
+| Admin-Zugang | Ein Admin-User, Login nur per SSH-Schlüssel, `authorized_keys` exakt aus dem Inventar |
+| SSH | Kein Passwort, kein root-Login, nur erlaubte User, Weiterleitungen aus |
+| Firewall | UFW: eingehend alles zu außer SSH und den Ports, die du freigibst |
+| fail2ban | Sperrt IPs nach wiederholten Fehl-Logins |
+| Kernel | sysctl-Härtung nach CIS und Kernel Self Protection Project |
+| Updates | Sicherheitsupdates automatisch jede Nacht, optional mit Neustart |
+| Docker (optional) | Offizielle Installation, Log-Begrenzung, Firewall für Container-Ports |
+| Audit | Ein Playbook, das den echten Zustand auf dem Server prüft |
+| Notfallzugang (optional, empfohlen) | User `emergency` mit eigenem, offline aufbewahrtem Schlüssel |
+| Trivy (an mit Docker) | Wöchentlicher Schwachstellen-Scan der Container, meldet nur neue Funde |
+| Backup (optional, Pflicht mit Daten) | borgmatic: verschlüsselt, Datenbank-Dumps, Meldung bei Fehler und Ausbleiben, Restore-Test-Playbook |
+| Logs und Metriken (optional) | Grafana Alloy, node-exporter, cadvisor als Agenten; der zentrale Loki/Prometheus/Grafana-Server ist nicht enthalten |
+
+Nicht fertig eingebaut, aber als **Bausteine** beschrieben, die das
+Onboarding bei Bedarf mit dir baut: Traefik mit Let's-Encrypt-Zertifikaten,
+CrowdSec, VPN und Zugang für mehrere Admins, Monitoring von außen, eigene
+Dienste. Jeder Baustein hat ein Dokument in [docs/bausteine/](docs/bausteine/)
+mit den bewährten Entscheidungen und den Fallen aus der Praxis. Diese Dinge
+hängen zu stark von deiner Umgebung ab, um sie fertig vorzugeben.
+
+## Start mit Claude Code (empfohlen)
+
+```bash
+git clone <dieses-repo> meine-server && cd meine-server
+claude
+```
+
+In Claude Code:
+
+```
+/onboarding
+```
+
+Der Workflow fragt in kurzen Runden nach Servern, Zugang, Diensten, Domains,
+Schutz und Betrieb, schreibt die Antworten nach
+[docs/umgebung.md](docs/umgebung.md), schlägt einen Plan vor und baut dann
+einen Baustein nach dem anderen, jeweils mit Vorschau, Ausrollen und Prüfung
+von außen. Du kannst jederzeit aufhören; die nächste Sitzung macht dort
+weiter. Später funktioniert `/onboarding` auch für Änderungen ("ich brauche
+jetzt doch Traefik") und zum Abgleich, ob die Server noch zur Beschreibung
+passen.
+
+## Schnellstart ohne Claude Code
+
+Voraussetzungen auf deinem Rechner: Ansible (`brew install ansible` oder
+`pipx install ansible`) und ein SSH-Schlüssel (`ssh-keygen -t ed25519`).
+Auf dem Server: Ubuntu 24.04 LTS oder neuer, frisch installiert.
+
+```bash
+# 1. Collections installieren
+ansible-galaxy collection install -r requirements.yml
+
+# 2. Server und Schlüssel eintragen
+#    inventory/hosts.ini              -> Server-Name und IP
+#    inventory/group_vars/all.yml     -> admin_ssh_keys, trusted_networks, Ports
+
+# 3. Einmal per SSH verbinden und den Host-Key-Fingerprint prüfen
+ssh root@<server-ip>
+
+# 4. Admin-User anlegen (läuft noch als root bzw. Provider-User)
+ansible-playbook playbooks/bootstrap.yml -l web01 -e ansible_user=root
+
+# 5. Absichern (zuerst als Vorschau)
+ansible-playbook playbooks/site.yml -l web01 --check --diff
+ansible-playbook playbooks/site.yml -l web01
+
+# 6. Prüfen
+ansible-playbook playbooks/audit.yml -l web01
+```
+
+Die ausführliche Anleitung mit allen Fallen steht in
+[docs/02-erster-server.md](docs/02-erster-server.md).
+
+## Aufbau
+
+```
+ansible.cfg                  Ansible-Einstellungen für dieses Verzeichnis
+requirements.yml             Benötigte Ansible-Collections
+inventory/
+  hosts.ini                  Deine Server
+  group_vars/all.yml         Zentrale Einstellungen
+playbooks/
+  bootstrap.yml              Erstkontakt: Admin-User anlegen
+  site.yml                   Grundabsicherung (beliebig oft ausführbar)
+  audit.yml                  Ist-Zustand prüfen, ändert nichts
+  update.yml                 Pakete aktualisieren, Server nacheinander neu starten
+  restore-test.yml           Neuestes Backup zurückholen und prüfen
+roles/
+  admin_user/                Admin-User, sudo, SSH-Schlüssel
+  base/                      Pakete, Zeitzone, Zeitsynchronisation
+  ssh_hardening/             sshd-Konfiguration
+  firewall/                  UFW
+  fail2ban/                  Schutz gegen Login-Angriffe
+  sysctl_hardening/          Kernel-Parameter
+  unattended_upgrades/       Automatische Sicherheitsupdates
+  docker/                    Docker Engine (optional)
+  docker_firewall/           Firewall für Container-Ports (optional)
+  breakglass/                Notfall-User (optional)
+  notify/                    Meldungen an ntfy oder Webhook
+  trivy/                     Schwachstellen-Scan (an mit Docker)
+  backup/                    borgmatic (optional, Pflicht mit Daten)
+  alloy/ node_exporter/ cadvisor/   Agenten für Logs und Metriken (optional)
+docs/                        Dokumentation
+  umgebung.md                Deine Umgebung und Entscheidungen (füllt /onboarding)
+  bausteine/                 Wissen für Erweiterungen: Traefik, CrowdSec, ...
+CLAUDE.md                    Regeln für Claude Code in diesem Repo
+tests/run.sh                 Ende-zu-Ende-Test gegen einen Wegwerf-Container
+.claude/skills/onboarding/   Der Onboarding-Workflow
+```
+
+## Dokumentation
+
+1. [Ansible-Grundlagen](docs/01-ansible-grundlagen.md) - die fünf Begriffe, die du brauchst
+2. [Der erste Server](docs/02-erster-server.md) - Schritt für Schritt, mit Fallen
+3. [Was abgesichert wird und warum](docs/03-absicherung.md)
+4. [Betrieb](docs/04-betrieb.md) - Updates, Schlüssel, Aussperren, Notfall
+5. [Anpassen mit Claude Code](docs/05-anpassen-mit-claude-code.md)
+
+Bausteine:
+
+- [Traefik mit Zertifikaten](docs/bausteine/traefik.md)
+- [CrowdSec](docs/bausteine/crowdsec.md)
+- [Zugang, VPN, mehrere Admins](docs/bausteine/zugang.md)
+- [Dienst hinzufügen](docs/bausteine/dienst.md)
+- [Schwachstellen-Scan mit Trivy](docs/bausteine/trivy.md)
+- [Logs und Metriken](docs/bausteine/logging-metriken.md)
+- [Backup](docs/bausteine/backup.md)
+- [Monitoring](docs/bausteine/monitoring.md)
+
+## Getestet
+
+Getestet mit Ansible 14 (ansible-core 2.21) gegen **Ubuntu 24.04 LTS** in
+einem Container mit systemd:
+
+- Bootstrap, Absicherung mit allen Bausteinen, zweiter Lauf ohne Änderungen,
+  Audit.
+- Von außen: root- und Passwort-Login abgewiesen, Notfall-User kommt rein
+  und hat sudo, Container-Port ohne Freigabe blockiert.
+- Backup mit PostgreSQL-Dump, Restore-Test mit Prüfung des zurückgeholten
+  Datensatzes, Fehlerfall (Datenbank weg: Backup bricht ab, Meldung geht raus).
+- Trivy: Erstlauf, kein Alarm ohne neue Funde, Alarm bei neuen Funden.
+- Alloy liefert Journal- und Container-Logs an ein Test-Loki.
+
+Nicht getestet: Ubuntu 26.04 (die Rolle `base` berücksichtigt den dortigen
+Zeitdienst chrony, ist aber nicht dagegen gelaufen), Backup über SSH zu
+einem echten Ziel (getestet mit lokalem Repository), Zustellung an ntfy,
+`backup_healthcheck_url`. Andere Distributionen werden von `site.yml`
+abgewiesen, solange du nicht `-e allow_unsupported_os=true` setzt.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).
+
+## Haftung
+
+Das Paket ist ein Startpunkt, kein geprüftes Sicherheitsprodukt. Lies, was
+die Rollen tun, bevor du sie gegen einen Server mit echten Daten laufen
+lässt, und teste neue Einstellungen zuerst an einem Wegwerf-Server.

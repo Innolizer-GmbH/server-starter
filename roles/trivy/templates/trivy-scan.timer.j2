@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Wöchentlicher Trivy-Scan
+
+[Timer]
+OnCalendar={{ trivy_schedule }}
+RandomizedDelaySec={{ trivy_randomized_delay }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

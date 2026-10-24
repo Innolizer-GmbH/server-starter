@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+services:
+  node-exporter:
+    image: {{ node_exporter_image }}
+    container_name: node-exporter
+    restart: unless-stopped
+    # Host-Netz und Host-PID, damit die Werte des Servers gemessen werden und
+    # nicht die des Containers. Lauscht nur auf metrics_listen_address.
+    network_mode: host
+    pid: host
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /:/host:ro,rslave
+    command:
+      - --path.rootfs=/host
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc|var/lib/docker/.+)($$|/)
+      - --collector.netclass.ignored-devices=^(veth.*|docker.*|br-.*|lo)$$
+      - --collector.netdev.device-exclude=^(veth.*|docker.*|br-.*|lo)$$
+      - --web.listen-address={{ metrics_listen_address }}:{{ node_exporter_port }}

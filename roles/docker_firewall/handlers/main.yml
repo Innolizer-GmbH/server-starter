@@ -1,0 +1,4 @@
+---
+- name: apply docker-user firewall
+  ansible.builtin.command: /usr/local/sbin/docker-user-firewall.sh
+  changed_when: true

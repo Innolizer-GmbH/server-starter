@@ -1,0 +1,67 @@
+---
+- name: Paketquellen aktualisieren
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Pakete aktualisieren
+  ansible.builtin.apt:
+    upgrade: safe
+  when: base_upgrade_packages | bool
+
+- name: Basis-Pakete installieren
+  ansible.builtin.apt:
+    name: "{{ base_packages + extra_packages }}"
+    state: present
+
+- name: Zeitzone setzen
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+# Eine falsche Uhr bricht TLS, Logs und Zwei-Faktor-Codes. Welcher Zeitdienst
+# vorinstalliert ist, hängt von der Ubuntu-Version ab: bis 25.04
+# systemd-timesyncd, ab 25.10 chrony (Release Notes Ubuntu 25.10 "Questing
+# Quokka": chrony "replacing systemd-timesyncd", mit NTS). Die Rolle schaltet
+# den vorhandenen Dienst ein und installiert nichts. Ob die Uhr wirklich
+# synchron ist, zeigt playbooks/audit.yml.
+- name: Vorhandene Dienste ermitteln
+  ansible.builtin.service_facts:
+
+- name: Läuft der Server in einem Container?
+  ansible.builtin.set_fact:
+    _in_container: >-
+      {{ ansible_facts['virtualization_role'] == 'guest'
+         and ansible_facts['virtualization_type'] in ['docker', 'container', 'lxc', 'openvz', 'podman', 'systemd-nspawn'] }}
+
+# In Containern (LXC- und OpenVZ-VPS, Docker) stellt der Host die Uhr. Beide
+# Dienste starten dort per ConditionVirtualization gar nicht; ein Start-Versuch
+# würde bei jedem Lauf als Änderung zählen.
+- name: Zeitdienst einschalten
+  ansible.builtin.systemd:
+    name: "{{ _timesync }}"
+    enabled: true
+    state: started
+  when:
+    - _timesync | length > 0
+    - not _in_container
+  vars:
+    _timesync: >-
+      {{ 'chrony' if 'chrony.service' in ansible_facts['services']
+         else 'systemd-timesyncd' if 'systemd-timesyncd.service' in ansible_facts['services']
+         else '' }}
+
+- name: Hinweis Container
+  ansible.builtin.debug:
+    msg: >-
+      Server läuft in einem Container ({{ ansible_facts['virtualization_type'] }}).
+      Die Uhr stellt der Host; der Zeitdienst wird nicht gestartet.
+  when: _in_container
+
+- name: Kein Zeitdienst gefunden
+  ansible.builtin.debug:
+    msg: >-
+      WARN Weder chrony noch systemd-timesyncd ist installiert. Einen davon per
+      extra_packages installieren (Ubuntu 24.04: systemd-timesyncd, ab 25.10: chrony).
+  when:
+    - "'chrony.service' not in ansible_facts['services']"
+    - "'systemd-timesyncd.service' not in ansible_facts['services']"

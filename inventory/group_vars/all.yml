@@ -1,0 +1,86 @@
+---
+# Zentrale Einstellungen für alle Server.
+#
+# Pro Gruppe überschreiben: inventory/group_vars/<gruppe>.yml
+# Pro Server überschreiben:  inventory/host_vars/<server>.yml
+# Alle Variablen mit Erklärung und Default stehen in roles/*/defaults/main.yml.
+
+# --- Admin-Zugang (PFLICHT) -------------------------------------------------
+
+# Login-Name für Ansible und Admins. Wird beim Bootstrap angelegt.
+admin_user: ops
+
+# Öffentliche SSH-Schlüssel, die sich als admin_user anmelden dürfen.
+# Inhalt der .pub-Datei, eine Zeile pro Schlüssel. Öffentliche Schlüssel sind
+# kein Geheimnis und dürfen im Repo stehen.
+#
+# ACHTUNG: authorized_keys wird bei jedem Lauf EXAKT auf diese Liste gesetzt.
+# Ein Schlüssel, der hier fehlt, verliert den Zugang.
+admin_ssh_keys: []
+#  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... vorname@laptop"
+#  - "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5... vorname@yubikey"
+
+# Ansible meldet sich nach dem Bootstrap als admin_user an.
+ansible_user: "{{ admin_user }}"
+
+# --- Netze ------------------------------------------------------------------
+
+# Eigene, vertrauenswürdige Netze (Büro, VPN). Werden nie von fail2ban
+# gebannt und dürfen per UFW auf alle Ports zugreifen. So eng wie möglich
+# fassen, z. B. "198.51.100.7/32" statt eines ganzen Provider-Netzes.
+trusted_networks: []
+
+# Zusätzlich öffentlich erreichbare Ports (SSH ist immer offen).
+# Beispiel Webserver:
+# firewall_open_ports:
+#   - { port: 80, proto: tcp, comment: "HTTP" }
+#   - { port: 443, proto: tcp, comment: "HTTPS" }
+firewall_open_ports: []
+
+# --- Allgemein --------------------------------------------------------------
+
+timezone: Europe/Berlin
+
+# Docker installieren und absichern (Rollen docker + docker_firewall).
+docker_enabled: false
+
+# fail2ban gegen Login-Angriffe. Abschalten, wenn CrowdSec SSH übernimmt
+# (docs/bausteine/crowdsec.md). Das Abschalten entfernt fail2ban nicht.
+fail2ban_enabled: true
+
+# --- Notfallzugang (docs/bausteine/zugang.md) ---------------------------------
+
+# Zweiter, offline aufbewahrter Schlüssel für den Notfall. Empfohlen.
+breakglass_enabled: false
+breakglass_ssh_keys: []
+
+# --- Meldungen ----------------------------------------------------------------
+
+# Ziel für Meldungen von Backup und Trivy, z. B. ein ntfy-Topic. Leer = nur
+# Journal. Mit Token in der URL: in die verschlüsselte vault.yml.
+notify_url: ""
+
+# --- Schwachstellen-Scan (docs/bausteine/trivy.md) ----------------------------
+
+trivy_enabled: "{{ docker_enabled }}"
+
+# --- Logs und Metriken (docs/bausteine/logging-metriken.md) -------------------
+
+# Brauchen einen zentralen Loki/Prometheus/Grafana-Server, der nicht Teil
+# dieses Repos ist.
+node_exporter_enabled: false
+cadvisor_enabled: false
+alloy_enabled: false
+alloy_loki_url: ""
+# Adresse, auf der die Exporter lauschen. Nie 0.0.0.0.
+metrics_listen_address: 127.0.0.1
+metrics_allowed_sources: []
+
+# --- Backup (docs/bausteine/backup.md) ----------------------------------------
+
+# Pflicht, sobald Dienste oder Daten auf dem Server liegen.
+backup_enabled: false
+backup_repository: ""
+# backup_passphrase: "{{ vault_backup_passphrase }}"
+backup_postgres_dumps: []
+backup_healthcheck_url: ""

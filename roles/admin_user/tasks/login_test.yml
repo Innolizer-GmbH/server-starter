@@ -1,0 +1,21 @@
+---
+# Neuer Login als admin_user mit Schlüssel, unabhängig von der laufenden
+# Ansible-Verbindung. Fängt einen falschen oder vertippten Schlüssel ab, solange
+# die bestehende Sitzung noch offen ist und sich der Fehler beheben lässt.
+# ControlPath=none: sonst würde eine offene Multiplex-Verbindung aus der
+# eigenen ~/.ssh/config wiederverwendet und gar kein neuer Login stattfinden.
+- name: Login als admin_user per Schlüssel testen
+  ansible.builtin.command:
+    argv: >-
+      {{ ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ControlPath=none',
+          '-p', _h.ansible_port | default(22) | string]
+         + (['-i', _h.ansible_ssh_private_key_file] if _h.ansible_ssh_private_key_file is defined else [])
+         + (_h.ansible_ssh_common_args | default('') | split)
+         + [admin_user ~ '@' ~ (_h.ansible_host | default(inventory_hostname)), 'sudo -n true'] }}
+  vars:
+    # Verbindungsdaten des Zielservers, nicht die von localhost.
+    _h: "{{ hostvars[inventory_hostname] }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false

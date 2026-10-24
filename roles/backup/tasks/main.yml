@@ -1,0 +1,114 @@
+---
+- name: Backup-Einstellungen prüfen
+  ansible.builtin.assert:
+    that:
+      - backup_repository | length > 0
+      - backup_passphrase | length >= 20
+    fail_msg: >-
+      backup_repository und backup_passphrase (mindestens 20 Zeichen, verschlüsselt
+      im Inventar) müssen gesetzt sein.
+    quiet: true
+
+- name: borgmatic installieren
+  ansible.builtin.apt:
+    name:
+      - borgbackup
+      - borgmatic
+    state: present
+
+- name: Verzeichnisse
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - /etc/borgmatic
+    - /var/backups/staging
+    - /var/lib/backup
+
+- name: Passphrase-Datei
+  ansible.builtin.copy:
+    content: "{{ backup_passphrase }}"
+    dest: /etc/borgmatic/passphrase
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+# Eigener Schlüssel nur für das Backup. Den öffentlichen Teil beim Ziel
+# hinterlegen, am besten mit append-only (docs/bausteine/backup.md).
+- name: SSH-Schlüssel für das Backup-Ziel
+  ansible.builtin.command:
+    cmd: ssh-keygen -t ed25519 -N "" -C "backup@{{ inventory_hostname }}" -f /root/.ssh/id_ed25519_backup
+    creates: /root/.ssh/id_ed25519_backup
+  when: backup_repository is match('ssh://')
+
+- name: Öffentlichen Backup-Schlüssel lesen
+  ansible.builtin.slurp:
+    src: /root/.ssh/id_ed25519_backup.pub
+  register: _backup_pubkey
+  when: backup_repository is match('ssh://')
+
+- name: Öffentlicher Backup-Schlüssel (beim Ziel eintragen)
+  ansible.builtin.debug:
+    msg: "{{ _backup_pubkey.content | b64decode | trim }}"
+  when: backup_repository is match('ssh://')
+
+- name: Dump-Skript
+  ansible.builtin.template:
+    src: backup-dumps.sh.j2
+    dest: /usr/local/sbin/backup-dumps
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: borgmatic-Konfiguration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/borgmatic/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Konfiguration prüfen
+  ansible.builtin.command: borgmatic config validate
+  changed_when: false
+
+# Legt das Repository beim ersten Lauf an; existiert es schon, tut borgmatic
+# nichts (getestet mit borgmatic 1.8.3 aus Ubuntu 24.04). Scheitert es, ist
+# meist der Schlüssel beim Ziel noch nicht eingetragen (siehe Ausgabe oben).
+# borgmatic meldet nicht, ob es etwas angelegt hat, daher nie "changed".
+- name: Repository anlegen (falls neu)
+  ansible.builtin.command: borgmatic init --encryption repokey-blake2
+  changed_when: false
+
+- name: systemd-Service und -Timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - backup.service
+    - backup.timer
+  notify: reload systemd
+
+- name: Timer aktivieren
+  ansible.builtin.systemd:
+    name: backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Restore-Test-Protokoll anlegen
+  ansible.builtin.file:
+    path: /var/log/restore-tests.log
+    state: touch
+    owner: root
+    group: adm
+    mode: "0640"
+    modification_time: preserve
+    access_time: preserve

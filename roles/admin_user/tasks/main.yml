@@ -1,0 +1,103 @@
+---
+# Prüft die Struktur, nicht nur die Länge: ein Schlüssel besteht aus Typ und
+# Base64-Teil. Ein abgeschnittener Schlüssel (z. B. nur "ssh-ed25519") würde
+# sonst als einziger Eintrag in authorized_keys landen und alle aussperren.
+- name: admin_ssh_keys prüfen
+  ansible.builtin.assert:
+    that:
+      - admin_ssh_keys | length > 0
+      - admin_ssh_keys | select('match', '^(ssh-|ecdsa-|sk-)\S+ [A-Za-z0-9+/=]{60,}') | list | length == admin_ssh_keys | length
+    fail_msg: >-
+      admin_ssh_keys ist leer oder enthält einen unvollständigen Schlüssel.
+      In inventory/group_vars/all.yml den kompletten Inhalt der .pub-Datei
+      eintragen, eine Zeile pro Schlüssel.
+    quiet: true
+
+- name: Admin-User anlegen
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: sudo
+    append: true
+    shell: /bin/bash
+    create_home: true
+    # Kein Passwort, Login nur per Schlüssel.
+    password_lock: true
+
+# Immer ohne Passwort: der Admin-User hat keins. sudo mit Passwort würde
+# Ansible (become) und jeden Notfall-Login aussperren.
+- name: sudo für den Admin-User
+  ansible.builtin.copy:
+    content: "{{ admin_user }} ALL=(ALL) NOPASSWD: ALL\n"
+    dest: "/etc/sudoers.d/{{ admin_user }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+
+- name: .ssh-Verzeichnis des Admin-Users
+  ansible.builtin.file:
+    path: "/home/{{ admin_user }}/.ssh"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0700"
+
+# Bewusst copy statt ansible.posix.authorized_key: die Datei wird komplett aus
+# der Liste erzeugt, damit ist sie automatisch exklusiv und idempotent.
+- name: authorized_keys des Admin-Users setzen
+  ansible.builtin.copy:
+    content: "{{ admin_ssh_keys | join('\n') }}\n"
+    dest: "/home/{{ admin_user }}/.ssh/authorized_keys"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0600"
+
+# Nur wenn der Lauf NICHT als root kommt. Im Bootstrap mit root würde das den
+# eigenen Zugang mitten im Lauf entfernen.
+- name: .ssh-Verzeichnis von root
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when:
+    - admin_purge_root_keys | bool
+    - ansible_user != 'root'
+
+- name: authorized_keys von root leeren
+  ansible.builtin.copy:
+    content: ""
+    dest: /root/.ssh/authorized_keys
+    owner: root
+    group: root
+    mode: "0600"
+  when:
+    - admin_purge_root_keys | bool
+    - ansible_user != 'root'
+
+# Provider-User wie "ubuntu" oder "debian" haben oft eigene Schlüssel und
+# passwortloses sudo. Erst entfernen, wenn der Login als admin_user geklappt hat.
+- name: Nicht mehr benötigte User entfernen
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    remove: true
+  loop: "{{ admin_remove_users }}"
+  when:
+    - item != admin_user
+    - item != ansible_user
+
+- name: sudoers-Dateien entfernter User löschen
+  ansible.builtin.file:
+    path: "/etc/sudoers.d/{{ item }}"
+    state: absent
+  loop: "{{ admin_remove_users }}"
+  when: item != admin_user
+
+# Läuft im Bootstrap und bei jedem site.yml-Lauf. Schlägt er fehl, ist der
+# Schlüssel in admin_ssh_keys falsch: korrigieren und erneut ausrollen, solange
+# die laufende Sitzung noch offen ist.
+- name: Login-Test
+  ansible.builtin.include_tasks: login_test.yml
+  when: admin_login_test | bool

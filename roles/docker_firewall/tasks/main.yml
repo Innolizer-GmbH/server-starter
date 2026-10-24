@@ -1,0 +1,68 @@
+---
+# Das Skript läuft als ExecStartPost von docker.service. Scheitert es an einem
+# kaputten Eintrag, gilt Docker als fehlgeschlagen und alle Container stehen.
+# Deshalb Eingaben hier prüfen, bevor sie auf dem Server landen. Regex statt
+# ansible.utils.ipaddr, weil der Filter die Python-Bibliothek netaddr auf dem
+# eigenen Rechner bräuchte.
+- name: Netze und Ports für DOCKER-USER prüfen
+  ansible.builtin.assert:
+    that:
+      - (docker_firewall_internal_networks + docker_firewall_trusted_sources)
+        | reject('match', _cidr_v4) | reject('match', _cidr_v6) | list | length == 0
+      - docker_firewall_public_ports | rejectattr('port', 'integer') | list | length == 0
+      - docker_firewall_public_ports | map(attribute='proto', default='tcp')
+        | reject('in', ['tcp', 'udp']) | list | length == 0
+    fail_msg: >-
+      Ungültiger Eintrag in docker_firewall_internal_networks,
+      docker_firewall_trusted_sources (= trusted_networks) oder
+      docker_firewall_public_ports. Erlaubt sind Netze wie "198.51.100.0/24" oder
+      "2001:db8::/32" und Ports wie { port: 443, proto: tcp }.
+    quiet: true
+  vars:
+    _cidr_v4: '^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)(/(3[0-2]|[12]?\d))?$'
+    _cidr_v6: '^[0-9a-fA-F:]*:[0-9a-fA-F:.]*(/(12[0-8]|1[01]\d|\d?\d))?$'
+
+- name: DOCKER-USER-Skript
+  ansible.builtin.template:
+    src: docker-user-firewall.sh.j2
+    dest: /usr/local/sbin/docker-user-firewall.sh
+    owner: root
+    group: root
+    mode: "0755"
+  notify: apply docker-user firewall
+
+# Ein Neustart von Docker leert DOCKER-USER. Das Drop-in setzt die Regeln
+# danach sofort wieder.
+- name: Drop-in-Verzeichnis für docker.service
+  ansible.builtin.file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: docker.service setzt die Regeln nach jedem Start
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker.service.d/10-docker-user-firewall.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Verwaltet von Ansible (roles/docker_firewall)
+      [Service]
+      ExecStartPost=/usr/local/sbin/docker-user-firewall.sh
+  register: _docker_fw_dropin
+
+# Sofort statt per Handler: ein noch ausstehender Docker-Neustart aus der
+# Rolle docker muss das Drop-in schon kennen, sonst leert er die Chain wieder.
+- name: systemd neu laden  # noqa: no-handler
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: _docker_fw_dropin is changed
+
+- name: Ausstehende Handler ausführen (z. B. Docker-Neustart)
+  ansible.builtin.meta: flush_handlers
+
+- name: Regeln jetzt anwenden
+  ansible.builtin.command: /usr/local/sbin/docker-user-firewall.sh
+  changed_when: false

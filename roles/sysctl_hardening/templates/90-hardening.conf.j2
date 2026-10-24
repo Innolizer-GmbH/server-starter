@@ -1,0 +1,67 @@
+# {{ ansible_managed }}
+#
+# Kernel-Härtung. Quellen:
+# - CIS Ubuntu Linux Benchmark, Abschnitt "Network Parameters"
+# - Kernel Self Protection Project, "Recommended Settings"
+#   https://kspp.github.io/Recommended_Settings
+#
+# Bewusst NICHT gesetzt:
+# - net.ipv4.ip_forward: Docker braucht Forwarding und setzt es selbst.
+# - net.ipv4.conf.*.rp_filter: Ubuntu setzt bereits 2 (lose). Streng (1)
+#   bricht asymmetrisches Routing mit VPN oder mehreren Netzwerkkarten.
+# - kernel.yama.ptrace_scope=3 (KSPP): bricht Debugger und manche Agenten, 1 reicht.
+# - kernel.modules_disabled, kexec_load_disabled, user.max_user_namespaces=0
+#   (KSPP): brechen Docker, Updates ohne Reboot oder Rootless-Container.
+
+# --- Netzwerk ---------------------------------------------------------------
+# Keine ICMP-Redirects annehmen oder senden (Umleitung von Verkehr)
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.all.secure_redirects = 0
+net.ipv4.conf.default.secure_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+
+# Kein Source-Routing (Absender bestimmt den Weg)
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv6.conf.all.accept_source_route = 0
+net.ipv6.conf.default.accept_source_route = 0
+
+# Pakete mit unmöglichen Absenderadressen protokollieren
+net.ipv4.conf.all.log_martians = 1
+net.ipv4.conf.default.log_martians = 1
+
+# Schutz gegen SYN-Flood und Broadcast-Ping
+net.ipv4.tcp_syncookies = 1
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.icmp_ignore_bogus_error_responses = 1
+
+# --- Kernel -----------------------------------------------------------------
+# Kernel-Adressen und Kernel-Log nicht für normale User
+kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+
+# Kein eBPF für normale User, JIT gehärtet
+kernel.unprivileged_bpf_disabled = 1
+net.core.bpf_jit_harden = 2
+
+# Prozesse dürfen nur eigene Kindprozesse debuggen
+kernel.yama.ptrace_scope = 1
+
+# Adressraum-Randomisierung voll (ist meist schon Default)
+kernel.randomize_va_space = 2
+
+# Keine automatisch nachgeladenen TTY-Line-Disciplines
+dev.tty.ldisc_autoload = 0
+
+# Kein Core-Dump von setuid-Programmen (könnte Geheimnisse enthalten)
+fs.suid_dumpable = 0
+
+# Schutz vor Symlink- und Hardlink-Tricks in /tmp
+fs.protected_symlinks = 1
+fs.protected_hardlinks = 1
+fs.protected_fifos = 2
+fs.protected_regular = 2

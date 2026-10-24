@@ -1,0 +1,21 @@
+---
+# findtime und maxretry entsprechen den fail2ban-Defaults aus
+# /etc/fail2ban/jail.conf (10m, 5). bantime ist eine eigene Wahl: 1 Stunde
+# statt 10 Minuten, damit Scanner länger draußen bleiben, eigene Fehler aber
+# nicht den ganzen Tag sperren.
+fail2ban_bantime: 3600
+fail2ban_findtime: 600
+fail2ban_maxretry: 5
+
+# Netze, die nie gebannt werden, zusätzlich zu trusted_networks. Wichtig für
+# die eigene Büro-IP: ein Rechner, dessen SSH-Agent viele Schlüssel anbietet,
+# sammelt pro Login mehrere Fehlversuche und bannt sich sonst selbst.
+fail2ban_ignoreip: []
+trusted_networks: []
+
+# Jail "recidive": sperrt Wiederholungstäter (5 Banns an einem Tag) für eine
+# Woche, und zwar auf ALLEN Ports, nicht nur SSH (fail2ban-Default dieser
+# Jail). Wer sich durch zu viele Schlüssel im Agent selbst sperrt, ist dann
+# eine Woche komplett draußen. Deshalb standardmäßig aus; nur einschalten,
+# wenn die eigenen Netze in trusted_networks stehen.
+fail2ban_recidive_enabled: false

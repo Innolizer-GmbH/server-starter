@@ -1,0 +1,210 @@
+---
+# Prüft den IST-Zustand auf dem Server, unabhängig davon, was Ansible meint
+# konfiguriert zu haben. Ändert nichts.
+#
+#   ansible-playbook playbooks/audit.yml            # alle Server
+#   ansible-playbook playbooks/audit.yml -l web01
+#
+# Harte Fehler (rot) = Sicherheitsziel verfehlt. Hinweise (WARN) = prüfen.
+
+- name: Sicherheits-Audit
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    # --- SSH ----------------------------------------------------------------
+    # sshd -T zeigt die effektive Konfiguration nach allen Drop-ins. Nur das
+    # zählt, nicht was in einer einzelnen Datei steht.
+    - name: Effektive sshd-Konfiguration lesen
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: _sshd
+      changed_when: false
+
+    - name: SSH nur per Schlüssel, kein root
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication no' in _sshd.stdout_lines"
+          - "'kbdinteractiveauthentication no' in _sshd.stdout_lines"
+          - "'permitrootlogin no' in _sshd.stdout_lines"
+          - "'pubkeyauthentication yes' in _sshd.stdout_lines"
+          - >-
+            (_sshd.stdout_lines | select('match', '^allowusers ') | list | length) > 0
+        fail_msg: "sshd erlaubt mehr als Schlüssel-Login oder AllowUsers fehlt. Ausgabe von 'sshd -T' prüfen."
+        success_msg: "SSH: nur Schlüssel, kein root-Login, AllowUsers gesetzt"
+
+    - name: Alle authorized_keys-Dateien finden
+      ansible.builtin.shell: |
+        set -o pipefail
+        for f in /root/.ssh/authorized_keys* /home/*/.ssh/authorized_keys*; do
+          [ -f "$f" ] || continue
+          printf '%s %s\n' "$(grep -cvE '^\s*(#|$)' "$f" || true)" "$f"
+        done
+      args:
+        executable: /bin/bash
+      register: _keys
+      changed_when: false
+
+    - name: Schlüssel außerhalb von admin_user und Notfall-User
+      ansible.builtin.debug:
+        msg: >-
+          WARN {{ item.split(' ', 1)[1] }} enthält {{ item.split(' ')[0] }} Schlüssel.
+          Gehört der User noch dazu? Sonst Datei leeren oder User entfernen.
+      loop: "{{ _keys.stdout_lines }}"
+      when:
+        - item.split(' ')[0] | int > 0
+        - item.split(' ', 1)[1] != '/home/' ~ admin_user ~ '/.ssh/authorized_keys'
+        - not (breakglass_enabled | default(false) | bool
+               and item.split(' ', 1)[1] == '/home/' ~ (breakglass_user | default('emergency')) ~ '/.ssh/authorized_keys')
+
+    # --- Firewall und fail2ban ---------------------------------------------
+    - name: UFW-Status
+      ansible.builtin.command: ufw status verbose
+      register: _ufw
+      changed_when: false
+
+    - name: UFW aktiv mit default deny
+      ansible.builtin.assert:
+        that:
+          - "'Status: active' in _ufw.stdout"
+          - "'deny (incoming)' in _ufw.stdout"
+        fail_msg: "UFW ist aus oder lässt eingehend alles durch."
+        success_msg: "UFW aktiv, eingehend deny"
+
+    - name: fail2ban sshd-Jail
+      ansible.builtin.command: fail2ban-client status sshd
+      register: _f2b
+      changed_when: false
+      failed_when: _f2b.rc != 0
+      when: fail2ban_enabled | default(true) | bool
+
+    # --- Updates und Zeit ---------------------------------------------------
+    # Das systemd-Modul kann "enabled" nicht nur lesen, ohne es zu setzen.
+    - name: Timer für automatische Updates
+      ansible.builtin.command: systemctl is-enabled apt-daily-upgrade.timer  # noqa: command-instead-of-module
+      register: _uu
+      changed_when: false
+      failed_when: _uu.stdout != 'enabled'
+
+    - name: Neustart nötig?
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: _reboot
+
+    - name: Hinweis Neustart
+      ansible.builtin.debug:
+        msg: "WARN Updates warten auf einen Neustart. playbooks/update.yml startet kontrolliert neu."
+      when: _reboot.stat.exists
+
+    - name: Uhrzeit synchron?
+      ansible.builtin.command: timedatectl show -p NTPSynchronized --value
+      register: _ntp
+      changed_when: false
+      failed_when: _ntp.stdout != 'yes'
+
+    # --- Offene Ports -------------------------------------------------------
+    - name: Lauschende Ports
+      ansible.builtin.command: ss -tulnH
+      register: _ss
+      changed_when: false
+
+    - name: Dienste auf allen Adressen (0.0.0.0 / [::])
+      ansible.builtin.debug:
+        msg: "{{ _ss.stdout_lines | select('search', '(0\\.0\\.0\\.0|\\[::\\]|\\*):\\d+') | list }}"
+
+    # --- Docker -------------------------------------------------------------
+    - name: Docker-Container mit öffentlich gebundenen Ports
+      ansible.builtin.shell: |
+        set -o pipefail
+        docker ps --format '{{ "{{" }}.Names{{ "}}" }} {{ "{{" }}.Ports{{ "}}" }}' | grep -E '(0\.0\.0\.0|\[::\]|:::)' || true
+      args:
+        executable: /bin/bash
+      register: _dports
+      changed_when: false
+      when: docker_enabled | default(false) | bool
+
+    - name: Hinweis Docker-Ports
+      ansible.builtin.debug:
+        msg:
+          - "WARN Diese Container-Ports hören auf allen Adressen und umgehen UFW:"
+          - "{{ _dports.stdout_lines }}"
+          - "An 127.0.0.1 binden oder bewusst in docker_firewall_public_ports aufnehmen."
+      when:
+        - docker_enabled | default(false) | bool
+        - _dports.stdout_lines | length > 0
+
+    - name: Hinweis Docker-Firewall nur im Beobachtungsmodus
+      ansible.builtin.debug:
+        msg: >-
+          WARN docker_firewall_log_only ist true: nichts wird geblockt. Kernel-Log
+          ('journalctl -k | grep docker-fw-deny') prüfen und dann auf false setzen.
+      when:
+        - docker_enabled | default(false) | bool
+        - docker_firewall_enabled | default(true) | bool
+        - docker_firewall_log_only | default(true) | bool
+
+    # --- Notfallzugang ------------------------------------------------------
+    - name: Notfall-User vorhanden und mit Schlüssel
+      ansible.builtin.stat:
+        path: "/home/{{ breakglass_user | default('emergency') }}/.ssh/authorized_keys"
+      register: _bg
+      when: breakglass_enabled | default(false) | bool
+
+    - name: Notfall-User prüfen
+      ansible.builtin.assert:
+        that:
+          - _bg.stat.exists and _bg.stat.size > 0
+          - (_sshd.stdout_lines | select('match', '^allowusers .*\\b' ~ (breakglass_user | default('emergency')) ~ '\\b') | list | length) > 0
+        fail_msg: "Notfall-User fehlt, hat keinen Schlüssel oder steht nicht in AllowUsers."
+        success_msg: "Notfall-User eingerichtet"
+      when: breakglass_enabled | default(false) | bool
+
+    - name: Hinweis Notfallzugang
+      ansible.builtin.debug:
+        msg: "WARN Kein Notfall-User (breakglass_enabled: false). Siehe docs/bausteine/zugang.md."
+      when: not (breakglass_enabled | default(false) | bool)
+
+    # --- Schwachstellen-Scan ------------------------------------------------
+    - name: Trivy-Timer aktiv  # noqa: command-instead-of-module
+      ansible.builtin.command: systemctl is-enabled trivy-scan.timer
+      register: _trivy
+      changed_when: false
+      failed_when: _trivy.stdout != 'enabled'
+      when: trivy_enabled | default(false) | bool
+
+    # --- Backup -------------------------------------------------------------
+    - name: Letztes erfolgreiches Backup
+      ansible.builtin.stat:
+        path: /var/lib/backup/last-success
+      register: _backup_last
+      when: backup_enabled | default(false) | bool
+
+    - name: Backup aktuell
+      ansible.builtin.assert:
+        that:
+          - _backup_last.stat.exists
+          - (ansible_facts['date_time']['epoch'] | int - _backup_last.stat.mtime | int) < (backup_max_age_hours | default(26) | int) * 3600
+        fail_msg: >-
+          Letztes erfolgreiches Backup fehlt oder ist älter als
+          {{ backup_max_age_hours | default(26) }} h. journalctl -u backup prüfen.
+        success_msg: "Backup jünger als {{ backup_max_age_hours | default(26) }} h"
+      when: backup_enabled | default(false) | bool
+
+    - name: Letzter Restore-Test
+      ansible.builtin.command: tail -n 1 /var/log/restore-tests.log
+      register: _restore
+      changed_when: false
+      failed_when: false
+      when: backup_enabled | default(false) | bool
+
+    - name: Hinweis Restore-Test
+      ansible.builtin.debug:
+        msg: >-
+          {{ ('Letzter Restore-Test: ' ~ _restore.stdout) if _restore.stdout | default('') | length > 0
+             else 'WARN Noch kein Restore-Test protokolliert. playbooks/restore-test.yml ausführen.' }}
+      when: backup_enabled | default(false) | bool
+
+    - name: Hinweis kein Backup
+      ansible.builtin.debug:
+        msg: "WARN Kein Backup eingerichtet (backup_enabled: false). Pflicht, sobald Daten auf dem Server liegen."
+      when: not (backup_enabled | default(false) | bool)

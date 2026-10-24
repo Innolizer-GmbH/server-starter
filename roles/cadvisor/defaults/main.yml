@@ -1,0 +1,6 @@
+---
+cadvisor_enabled: false
+# Version am 2026-10-24 per Image-Label geprüft (Release v0.60.6). ghcr.io
+# statt gcr.io: auf gcr.io erscheinen keine neuen Versionen mehr.
+cadvisor_image: ghcr.io/google/cadvisor:v0.60.6
+cadvisor_port: 9101

@@ -1,0 +1,41 @@
+---
+# Erstkontakt mit einem frischen Server: legt den Admin-User mit SSH-Schlüssel
+# und sudo an und prüft danach, dass der Login als Admin-User funktioniert.
+# Erst dann läuft site.yml, das root-Login und Passwörter abschaltet.
+#
+# Aufruf, wenn der Provider root mit SSH-Schlüssel bereitstellt (z. B. Hetzner):
+#   ansible-playbook playbooks/bootstrap.yml -l web01 -e ansible_user=root
+#
+# Aufruf, wenn der Provider einen User mit Passwort bereitstellt (z. B. "ubuntu"):
+#   ansible-playbook playbooks/bootstrap.yml -l web01 -e ansible_user=ubuntu \
+#     --ask-pass --ask-become-pass
+#
+# Wichtig: ansible_user muss per -e gesetzt werden. "-u root" wirkt nicht, weil
+# group_vars/all.yml ansible_user setzt und Inventar-Variablen den Schalter -u
+# schlagen.
+
+- name: Bootstrap - Admin-User anlegen
+  hosts: all
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Bootstrap muss mit dem Provider-User laufen, nicht mit admin_user
+      ansible.builtin.assert:
+        that: ansible_user != admin_user
+        fail_msg: >-
+          ansible_user ist "{{ ansible_user }}" und damit gleich admin_user. Für den
+          Bootstrap den Provider-Zugang per -e ansible_user=root (oder ubuntu, debian, ...)
+          übergeben. Ist der Server schon gebootstrappt, direkt site.yml ausführen.
+        quiet: true
+
+  roles:
+    - role: admin_user
+
+  # Der Login-Test als admin_user läuft am Ende der Rolle admin_user.
+  post_tasks:
+    - name: Nächster Schritt
+      ansible.builtin.debug:
+        msg: >-
+          Login als {{ admin_user }} funktioniert. Weiter mit:
+          ansible-playbook playbooks/site.yml -l {{ inventory_hostname }}

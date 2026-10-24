@@ -1,0 +1,22 @@
+---
+# Name des Admin-Users. Wird in inventory/group_vars/all.yml gesetzt.
+admin_user: ops
+
+# Öffentliche Schlüssel des Admin-Users. authorized_keys wird EXAKT auf diese
+# Liste gesetzt, fremde Einträge verschwinden beim nächsten Lauf.
+admin_ssh_keys: []
+
+# authorized_keys von root leeren. root darf sich per SSH ohnehin nicht
+# anmelden (ssh_hardening); so bleibt auch kein vergessener Provider-Schlüssel
+# liegen. Zugang im Notfall über die Konsole des Providers.
+admin_purge_root_keys: true
+
+# User, die entfernt werden sollen, z. B. der vom Provider angelegte
+# Standard-User: ["ubuntu"]. Inklusive Home-Verzeichnis.
+admin_remove_users: []
+
+# Nach dem Setzen der Schlüssel einen neuen Login als admin_user testen
+# (vom eigenen Rechner aus). Nur abschalten, wenn der Rechner, auf dem Ansible
+# läuft, den Server nicht direkt per SSH erreicht (z. B. nur über einen
+# Jump-Host, der nicht in ansible_ssh_common_args steht).
+admin_login_test: true

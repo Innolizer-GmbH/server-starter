@@ -1,0 +1,48 @@
+# {{ ansible_managed }}
+# borgmatic-Konfiguration. Referenz: https://torsion.org/borgmatic/docs/reference/configuration/
+source_directories:
+{% for d in backup_source_directories %}
+  - {{ d }}
+{% endfor %}
+{% if backup_exclude_patterns | length > 0 %}
+exclude_patterns:
+{% for p in backup_exclude_patterns %}
+  - "{{ p }}"
+{% endfor %}
+{% endif %}
+
+repositories:
+  - path: {{ backup_repository }}
+    label: main
+
+encryption_passcommand: cat /etc/borgmatic/passphrase
+ssh_command: ssh -i /root/.ssh/id_ed25519_backup -o StrictHostKeyChecking=accept-new
+archive_name_format: "{hostname}-{now:%Y-%m-%dT%H:%M:%S}"
+compression: zstd,3
+
+keep_daily: {{ backup_keep_daily }}
+keep_weekly: {{ backup_keep_weekly }}
+keep_monthly: {{ backup_keep_monthly }}
+
+checks:
+  - name: repository
+  - name: archives
+    frequency: 2 weeks
+
+before_backup:
+  - /usr/local/sbin/backup-dumps
+
+after_backup:
+  - date +%s > /var/lib/backup/last-success
+  - rm -rf /var/backups/staging/*
+
+# Werte als einfache Argumente an das Skript, nie als selbst gebautes JSON:
+# borgmatic setzt sie mit Anführungszeichen ein, ein kaputtes JSON lässt die
+# Fehlermeldung still verschwinden.
+on_error:
+  - '/usr/local/bin/server-notify "Backup fehlgeschlagen" "{repository}: {error}"'
+{% if backup_healthcheck_url | length > 0 %}
+
+healthchecks:
+  ping_url: {{ backup_healthcheck_url }}
+{% endif %}

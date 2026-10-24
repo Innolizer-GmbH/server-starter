@@ -1,0 +1,81 @@
+---
+# Restore-Test: holt das neueste Archiv aus dem Backup zurück, prüft es und
+# protokolliert das Ergebnis. Ein Backup ist erst ein Backup, wenn eine
+# Wiederherstellung geklappt hat (docs/bausteine/backup.md).
+#
+#   ansible-playbook playbooks/restore-test.yml -l web01
+#
+# Das ist der automatisierbare Teil. Der vollständige Test (Dump in eine
+# Test-Datenbank einspielen, Dienst starten, Stichprobe prüfen) steht als
+# Checkliste in docs/bausteine/backup.md und gehört mindestens einmal pro
+# Quartal von Hand dazu.
+
+- name: Restore-Test
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    restore_dir: "/var/tmp/restore-test-{{ ansible_facts['date_time']['iso8601_basic_short'] }}"
+    # Nach dem Test aufräumen. false, um die Dateien selbst anzusehen.
+    restore_cleanup: true
+
+  tasks:
+    - name: Zielverzeichnis anlegen
+      ansible.builtin.file:
+        path: "{{ restore_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Neuestes Archiv zurückholen
+      ansible.builtin.command:
+        argv: [borgmatic, extract, --archive, latest, --destination, "{{ restore_dir }}"]
+      register: _extract
+      changed_when: true
+
+    - name: Dateien zählen
+      ansible.builtin.command:
+        argv: [find, "{{ restore_dir }}", -type, f]
+      register: _files
+      changed_when: false
+
+    - name: Datenbank-Dumps finden
+      ansible.builtin.find:
+        paths: "{{ restore_dir }}"
+        patterns: "*.sql.gz"
+        recurse: true
+      register: _dumps
+
+    - name: Dumps sind vollständige gzip-Dateien und nicht leer
+      ansible.builtin.shell: |
+        set -o pipefail
+        gzip -t "{{ item.path }}" && [ "$(gzip -dc "{{ item.path }}" | head -c 1000 | wc -c)" -gt 0 ]
+      args:
+        executable: /bin/bash
+      loop: "{{ _dumps.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      changed_when: false
+
+    - name: Ergebnis protokollieren
+      ansible.builtin.lineinfile:
+        path: /var/log/restore-tests.log
+        line: >-
+          {{ ansible_facts['date_time']['iso8601'] }} OK archive=latest
+          dateien={{ _files.stdout_lines | length }} dumps={{ _dumps.files | length }}
+        create: true
+        mode: "0640"
+
+    - name: Aufräumen
+      ansible.builtin.file:
+        path: "{{ restore_dir }}"
+        state: absent
+      when: restore_cleanup | bool
+
+    - name: Ergebnis
+      ansible.builtin.debug:
+        msg:
+          - "Archiv zurückgeholt: {{ _files.stdout_lines | length }} Dateien, {{ _dumps.files | length }} Datenbank-Dumps geprüft."
+          - "Jetzt den vollständigen Test nach docs/bausteine/backup.md machen und in docs/umgebung.md eintragen."

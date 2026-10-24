@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Läuft vor jedem Backup (borgmatic before_backup). Schreibt Datenbank-Dumps
+# nach /var/backups/staging. pipefail ist wichtig: ohne würde ein
+# gescheitertes pg_dump hinter "| gzip" als Erfolg durchgehen und ein leerer
+# Dump im Backup landen.
+set -euo pipefail
+
+STAGING=/var/backups/staging
+rm -rf "${STAGING:?}"/*
+{% for d in backup_postgres_dumps %}
+
+docker exec {{ d.container }} pg_dump -U {{ d.user }} {{ d.database }} | gzip > "$STAGING/{{ d.container }}-{{ d.database }}.sql.gz"
+docker exec {{ d.container }} pg_dumpall -U {{ d.user }} --globals-only | gzip > "$STAGING/{{ d.container }}-globals.sql.gz"
+{% endfor %}
+{% for cmd in backup_before_commands %}
+
+{{ cmd }}
+{% endfor %}

@@ -1,0 +1,38 @@
+# {{ ansible_managed }}
+services:
+  cadvisor:
+    image: {{ cadvisor_image }}
+    container_name: cadvisor
+    restart: unless-stopped
+    # privileged: cadvisor liest cgroups, Geräte und den Docker-Datenbereich
+    # des Hosts. Ohne fehlen Metriken. Deshalb nie öffentlich erreichbar machen.
+    privileged: true
+    devices:
+      - /dev/kmsg
+    # Host-Netz statt "ports:", damit die Adresse wie bei node-exporter nur
+    # über metrics_listen_address und UFW gesteuert wird (Docker-Ports liefen
+    # an UFW vorbei).
+    network_mode: host
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+      - /etc/machine-id:/etc/machine-id:ro
+    # Das Image bringt einen Healthcheck mit, der "localhost" abfragt. BusyBox-
+    # wget löst das zu ::1 auf, cadvisor lauscht aber nur auf
+    # metrics_listen_address: der Container bliebe "unhealthy" und compose@
+    # (up --wait) würde scheitern. Deshalb die echte Adresse abfragen.
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://{{ metrics_listen_address }}:{{ cadvisor_port }}/healthz"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+    command:
+      - --listen_ip={{ metrics_listen_address }}
+      - --port={{ cadvisor_port }}
+      - --housekeeping_interval=30s
+      - --docker_only=true
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service

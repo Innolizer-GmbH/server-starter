@@ -1,0 +1,50 @@
+---
+- name: Trivy herunterladen (mit Prüfsumme)
+  ansible.builtin.get_url:
+    url: "https://github.com/aquasecurity/trivy/releases/download/v{{ trivy_version }}/{{ _deb }}"
+    dest: "/var/cache/{{ _deb }}"
+    checksum: "sha256:https://github.com/aquasecurity/trivy/releases/download/v{{ trivy_version }}/trivy_{{ trivy_version }}_checksums.txt"
+    mode: "0644"
+  vars:
+    _deb: "trivy_{{ trivy_version }}_Linux-{{ 'ARM64' if ansible_facts['architecture'] == 'aarch64' else '64bit' }}.deb"
+  register: _trivy_deb
+
+- name: Trivy installieren
+  ansible.builtin.apt:
+    deb: "{{ _trivy_deb.dest }}"
+    state: present
+
+- name: Verzeichnis für Scan-Ergebnisse
+  ansible.builtin.file:
+    path: "{{ trivy_state_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Scan-Skript
+  ansible.builtin.template:
+    src: trivy-scan.sh.j2
+    dest: /usr/local/sbin/trivy-scan
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: systemd-Service und -Timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - trivy-scan.service
+    - trivy-scan.timer
+  notify: reload systemd
+
+- name: Timer aktivieren
+  ansible.builtin.systemd:
+    name: trivy-scan.timer
+    enabled: true
+    state: started
+    daemon_reload: true

@@ -1,0 +1,27 @@
+---
+# Docker veröffentlicht Container-Ports ("ports:") an UFW vorbei: "default deny"
+# greift für sie nicht. Diese Rolle füllt die DOCKER-USER-Chain, die Docker
+# genau dafür vorsieht, damit auch Container-Ports einer Policy unterliegen.
+# Hintergrund: docs/03-absicherung.md, Abschnitt Docker.
+docker_firewall_enabled: true
+
+# true  = nur protokollieren ("[docker-fw-deny]" im Kernel-Log), nichts blocken.
+# false = nicht erlaubten neuen Verkehr auf Container-Ports verwerfen.
+# Erst beobachten, dann scharf schalten. playbooks/audit.yml erinnert daran.
+docker_firewall_log_only: true
+
+# Quellnetze mit Zugriff auf alle Container-Ports.
+docker_firewall_trusted_sources: "{{ trusted_networks | default([]) }}"
+
+# Öffentlich erreichbare Ports. ACHTUNG: gemeint ist der Port IM Container,
+# nicht der auf dem Host. Docker hat die Zieladresse schon umgeschrieben, bevor
+# DOCKER-USER greift. "8080:80" braucht hier also port 80.
+#
+# Standard leer: ohne Webserver ist kein Container-Port öffentlich. Mit
+# Traefik hier 80 und 443 eintragen (docs/bausteine/traefik.md).
+docker_firewall_public_ports: []
+
+# Docker-interne Netze (Container untereinander und nach außen). Muss den
+# Bereich aus docker_address_pools und das Standardnetz 172.17.0.0/16 abdecken.
+docker_firewall_internal_networks:
+  - "172.16.0.0/12"

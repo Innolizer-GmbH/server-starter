@@ -1,0 +1,56 @@
+---
+- name: Notfall-Schlüssel prüfen
+  ansible.builtin.assert:
+    that:
+      - breakglass_ssh_keys | length > 0
+      - breakglass_ssh_keys | select('match', '^(ssh-|ecdsa-|sk-)\S+ [A-Za-z0-9+/=]{60,}') | list | length == breakglass_ssh_keys | length
+      # Gleiche Schlüssel wie im Alltag machen den Notzugang wertlos: Ist der
+      # Alltags-Schlüssel weg, ist es dieser auch.
+      - (breakglass_ssh_keys | map('split') | map(attribute=1) | list)
+        | intersect(admin_ssh_keys | map('split') | map(attribute=1) | list)
+        | length == 0
+      - breakglass_user != admin_user
+    fail_msg: >-
+      breakglass_ssh_keys fehlt, ist unvollständig oder enthält einen Schlüssel, der
+      auch in admin_ssh_keys steht. Der Notfall-User braucht einen eigenen
+      Schlüssel, der nicht im Alltag benutzt wird.
+    quiet: true
+
+- name: Notfall-User anlegen
+  ansible.builtin.user:
+    name: "{{ breakglass_user }}"
+    groups: sudo
+    append: true
+    shell: /bin/bash
+    create_home: true
+    password: "{{ breakglass_password_hash if breakglass_password_hash | length > 0 else omit }}"
+    password_lock: "{{ breakglass_password_hash | length == 0 }}"
+  no_log: true
+
+# Ohne Passwort: Im Notfall muss der Weg bis root ohne weitere Abhängigkeit
+# gehen. Ein Notzugang, bei dem sudo nach einem Passwort fragt, das niemand
+# kennt, ist wirkungslos.
+- name: sudo für den Notfall-User
+  ansible.builtin.copy:
+    content: "{{ breakglass_user }} ALL=(ALL) NOPASSWD: ALL\n"
+    dest: "/etc/sudoers.d/{{ breakglass_user }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+
+- name: .ssh-Verzeichnis des Notfall-Users
+  ansible.builtin.file:
+    path: "/home/{{ breakglass_user }}/.ssh"
+    state: directory
+    owner: "{{ breakglass_user }}"
+    group: "{{ breakglass_user }}"
+    mode: "0700"
+
+- name: authorized_keys des Notfall-Users
+  ansible.builtin.copy:
+    content: "{{ breakglass_ssh_keys | join('\n') }}\n"
+    dest: "/home/{{ breakglass_user }}/.ssh/authorized_keys"
+    owner: "{{ breakglass_user }}"
+    group: "{{ breakglass_user }}"
+    mode: "0600"

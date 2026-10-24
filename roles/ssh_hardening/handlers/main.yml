@@ -1,0 +1,7 @@
+---
+# Laufende Sitzungen bleiben beim Neustart bestehen; neue Logins nutzen die
+# neue Konfiguration.
+- name: restart ssh
+  ansible.builtin.service:
+    name: ssh
+    state: restarted
