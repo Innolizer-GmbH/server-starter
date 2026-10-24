@@ -55,7 +55,11 @@ else
   trap 'rm -f "$plain"' EXIT
   printf -- '---\n# Nur Variablen mit Präfix vault_. Verwendet in group_vars/all/main.yml.\nvault_admin_password: "%s"\n' "$pw" >"$plain"
   unset pw
-  ansible-vault encrypt --vault-password-file "$PASS_FILE" --output "$VAULT" "$plain" >/dev/null
+  # Die Passwort-Datei ist jetzt auch in ansible.cfg eingetragen. Ohne
+  # --encrypt-vault-id sähe ansible-vault sie doppelt und bräche ab
+  # ("vault-ids default,default are available to encrypt").
+  ansible-vault encrypt --vault-password-file "$PASS_FILE" --encrypt-vault-id default \
+    --output "$VAULT" "$plain" >/dev/null
   echo "Verschlüsselt angelegt: $VAULT"
 fi
 

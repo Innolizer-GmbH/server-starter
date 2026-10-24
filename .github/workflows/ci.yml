@@ -47,7 +47,7 @@ jobs:
         env:
           VAULT_PASS_FILE: ${{ runner.temp }}/vault_pass
         run: |
-          scripts/init-vault.sh | tee out.txt
+          scripts/init-vault.sh
           grep -q "^vault_password_file = $VAULT_PASS_FILE$" ansible.cfg
           head -1 inventory/group_vars/all/vault.yml | grep -q '^\$ANSIBLE_VAULT'
           test "$(stat -c %a "$VAULT_PASS_FILE")" = 600
