@@ -1,11 +1,12 @@
 # Anpassen mit Claude Code
 
 Dieses Repo ist darauf ausgelegt, mit Claude Code an deine Umgebung
-angepasst zu werden. Vier Teile arbeiten zusammen:
+angepasst zu werden. Diese Teile arbeiten zusammen:
 
 | Teil | Aufgabe |
 |---|---|
 | `/onboarding` (`.claude/skills/onboarding/`) | Fragt deine Umgebung ab, plant, baut Baustein für Baustein |
+| `/server-review` (`.claude/skills/server-review/`) | Prüft bestehende Server und übernimmt sie schrittweise |
 | `docs/umgebung.md` | Gedächtnis des Repos: Server, Entscheidungen, offene Punkte |
 | `docs/bausteine/` | Bewährte Entscheidungen und Fallen je Erweiterung |
 | `CLAUDE.md` | Regeln, die Claude in jeder Sitzung befolgt: nicht aussperren, nicht raten, prüfen |
@@ -45,6 +46,16 @@ Du kannst nach jedem Baustein aufhören. Die nächste Sitzung liest
   User pro Admin.
 - **Abgleich:** "Passt noch alles?" vergleicht `docs/umgebung.md` mit
   Inventar und Servern und listet Abweichungen.
+
+## Bestehende Server: `/server-review`
+
+Ein Server, auf dem schon etwas läuft, wird nicht mit dem Ablauf für frische
+Server abgesichert. `/server-review` erfasst erst den Bestand (ohne etwas zu
+ändern), erklärt, was die Baseline dort treffen würde, hält die
+Entscheidungen im Inventar fest und rollt dann Rolle für Rolle aus. Derselbe
+Skill dient als regelmäßiger Drift-Check für Server, die schon verwaltet
+werden. Hintergrund und der Weg ohne Claude:
+[Einen bestehenden Server übernehmen](06-bestehenden-server-uebernehmen.md).
 
 Für kleine Aufgaben brauchst du den Workflow nicht. Claude liest
 `CLAUDE.md` und `docs/umgebung.md` in jeder Sitzung und kennt damit den

@@ -66,7 +66,14 @@ Schutz und Betrieb, schreibt die Antworten nach
 [docs/umgebung.md](docs/umgebung.md), schlägt einen Plan vor und baut dann
 einen Baustein nach dem anderen, jeweils mit Vorschau, Ausrollen und Prüfung
 von außen. Du kannst jederzeit aufhören; die nächste Sitzung macht dort
-weiter. Später funktioniert `/onboarding` auch für Änderungen ("ich brauche
+weiter.
+
+**Server, die schon laufen**, übernimmst du mit `/server-review`: erst eine
+Bestandsaufnahme, die nichts ändert, dann Rolle für Rolle, ohne Admins
+auszusperren oder Dienste abzuschneiden. Ohne Claude Code:
+[docs/06-bestehenden-server-uebernehmen.md](docs/06-bestehenden-server-uebernehmen.md).
+
+Später funktioniert `/onboarding` auch für Änderungen ("ich brauche
 jetzt doch Traefik") und zum Abgleich, ob die Server noch zur Beschreibung
 passen.
 
@@ -119,6 +126,7 @@ playbooks/
   audit.yml                  Ist-Zustand prüfen, ändert nichts
   update.yml                 Pakete aktualisieren, Server nacheinander neu starten
   restore-test.yml           Neuestes Backup zurückholen und prüfen
+  discover.yml               Bestandsaufnahme eines bestehenden Servers (ändert nichts)
 roles/
   admin_user/                Admin-User, sudo, SSH-Schlüssel
   base/                      Pakete, Zeitzone, Zeitsynchronisation
@@ -138,9 +146,11 @@ docs/                        Dokumentation
   umgebung.md                Deine Umgebung und Entscheidungen (füllt /onboarding)
   bausteine/                 Wissen für Erweiterungen: Traefik, CrowdSec, ...
 CLAUDE.md                    Regeln für Claude Code in diesem Repo
-tests/run.sh                 Ende-zu-Ende-Test gegen einen Wegwerf-Container
+tests/run.sh                 Ende-zu-Ende-Test: frischer Server
+tests/run-existing.sh        Ende-zu-Ende-Test: Übernahme eines gewachsenen Servers
 scripts/init-vault.sh        sudo-Passwort verschlüsselt anlegen
 .claude/skills/onboarding/   Der Onboarding-Workflow
+.claude/skills/server-review/  Bestehende Server prüfen und übernehmen
 ```
 
 ## Dokumentation
@@ -150,6 +160,7 @@ scripts/init-vault.sh        sudo-Passwort verschlüsselt anlegen
 3. [Was abgesichert wird und warum](docs/03-absicherung.md)
 4. [Betrieb](docs/04-betrieb.md) - Updates, Schlüssel, Aussperren, Notfall
 5. [Anpassen mit Claude Code](docs/05-anpassen-mit-claude-code.md)
+6. [Einen bestehenden Server übernehmen](docs/06-bestehenden-server-uebernehmen.md)
 
 Bausteine:
 
@@ -172,6 +183,11 @@ einem Container mit systemd:
 - sudo verlangt im Standardmodus das Passwort und lehnt ein falsches ab.
 - Von außen: root- und Passwort-Login abgewiesen, Notfall-User kommt rein
   und hat sudo, Container-Port ohne Freigabe blockiert.
+- Übernahme eines gewachsenen Servers (weiterer User mit Schlüssel, Dienst
+  auf dem Host, Docker aus `docker.io` mit eigener `daemon.json`): Die
+  Bestandsaufnahme findet alles, `site.yml` bricht ab, statt den User
+  auszusperren oder den Dienst abzuschneiden, und nach den Entscheidungen
+  im Inventar laufen User, Dienst, Container und `daemon.json` weiter.
 - Backup mit PostgreSQL-Dump, Restore-Test mit Prüfung des zurückgeholten
   Datensatzes, Fehlerfall (Datenbank weg: Backup bricht ab, Meldung geht raus).
 - Trivy: Erstlauf, kein Alarm ohne neue Funde, Alarm bei neuen Funden.

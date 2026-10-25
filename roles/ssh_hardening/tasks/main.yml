@@ -9,6 +9,37 @@
       ({{ ssh_allow_users | join(', ') }}). Das würde Ansible aussperren.
     quiet: true
 
+# Auf einem übernommenen Server haben oft weitere User Schlüssel (Deploy-User,
+# Kollegen). AllowUsers würde sie still aussperren. Deshalb abbrechen und
+# entscheiden lassen: ssh_allow_users_extra oder ssh_lockout_ok_users.
+- name: User mit SSH-Schlüsseln finden
+  ansible.builtin.shell: |
+    set -o pipefail
+    getent passwd | while IFS=: read -r name _ _ _ _ home _; do
+      [ "$name" = root ] && continue
+      for f in "$home"/.ssh/authorized_keys*; do
+        if [ -f "$f" ] && grep -qvE '^[[:space:]]*(#|$)' "$f"; then echo "$name"; break; fi
+      done
+    done
+  args:
+    executable: /bin/bash
+  register: _users_with_keys
+  changed_when: false
+  check_mode: false
+
+- name: Niemand mit Schlüssel wird unbemerkt ausgesperrt
+  ansible.builtin.assert:
+    that: _would_lock_out | length == 0
+    fail_msg: >-
+      Diese User haben SSH-Schlüssel, stehen aber nicht in ssh_allow_users:
+      {{ _would_lock_out | join(', ') }}. AllowUsers würde sie aussperren.
+      Entweder in ssh_allow_users_extra aufnehmen oder, wenn gewollt, in
+      ssh_lockout_ok_users eintragen.
+    quiet: true
+  vars:
+    _would_lock_out: >-
+      {{ _users_with_keys.stdout_lines | difference(ssh_allow_users) | difference(ssh_lockout_ok_users) }}
+
 # Cloud-Images legen eigene Drop-ins an, teils mit PasswordAuthentication yes
 # (50-cloud-init.conf, je nach Image 60-cloudimg-settings.conf). sshd nimmt
 # pro Option den ERSTEN gefundenen Wert (man sshd_config), Drop-ins werden

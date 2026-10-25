@@ -5,6 +5,57 @@
 # ACHTUNG Docker: Ports, die ein Container per "ports:" veröffentlicht, laufen
 # an UFW vorbei. Dafür gibt es die Rolle docker_firewall.
 
+# Zwei Firewalls nebeneinander ergeben Regeln, die niemand mehr überblickt.
+# systemctl statt Modul: das systemd-Modul kann den Zustand nicht nur lesen.
+- name: Keine zweite Firewall aktiv
+  ansible.builtin.command: systemctl is-active firewalld  # noqa: command-instead-of-module
+  register: _firewalld
+  changed_when: false
+  failed_when: _firewalld.stdout == 'active'
+  check_mode: false
+
+- name: UFW-Status vor dem Lauf
+  ansible.builtin.command: ufw status
+  register: _ufw_before
+  changed_when: false
+  check_mode: false
+
+# Nur beim ersten Einschalten: Welche Dienste lauschen öffentlich und würden
+# durch "default deny" abgeschnitten? Ports veröffentlichter Container
+# (docker-proxy) laufen an UFW vorbei und zählen hier nicht.
+- name: Öffentlich lauschende Dienste ermitteln
+  ansible.builtin.command: ss -tulpnH
+  register: _listening
+  changed_when: false
+  check_mode: false
+  when: "'Status: active' not in _ufw_before.stdout"
+
+- name: Kein Dienst wird beim Einschalten unbemerkt abgeschnitten
+  ansible.builtin.assert:
+    that: _would_close | length == 0
+    fail_msg: >-
+      UFW ist noch aus. Beim Einschalten mit "default deny" würden diese
+      öffentlich lauschenden Dienste unerreichbar: {{ _would_close | join(', ') }}.
+      Entweder in firewall_open_ports aufnehmen, den Dienst an 127.0.0.1 binden
+      oder, wenn gewollt, die Ports in firewall_close_ok_ports eintragen.
+    quiet: true
+  when: "'Status: active' not in _ufw_before.stdout"
+  vars:
+    # 68/546: DHCP-Client (v4/v6); UFW lässt die Antworten der DHCP-Server
+    # ohnehin per before.rules herein.
+    _allowed: >-
+      {{ [22, 68, 546] + (firewall_open_ports | map(attribute='port') | map('int') | list)
+         + (firewall_close_ok_ports | map('int') | list) }}
+    # Im YAML-Block (>-) kommen Backslashes unverändert bei Jinja an: hier
+    # einfache Backslashes, nicht doppelte wie in "..."-Strings.
+    _would_close: >-
+      {{ _listening.stdout_lines
+         | reject('search', 'docker-proxy')
+         | map('regex_replace', '^(\S+\s+){4}(\S+).*$', '\2')
+         | reject('match', '^(127\.|\[::1\]|::1)')
+         | map('regex_replace', '^.*:(\d+)$', '\1') | map('int')
+         | reject('in', _allowed) | unique | sort | list }}
+
 - name: UFW - SSH erlauben
   community.general.ufw:
     rule: allow
