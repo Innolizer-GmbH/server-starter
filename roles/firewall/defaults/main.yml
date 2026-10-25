@@ -9,3 +9,9 @@ trusted_networks: []
 # Freie Regeln für Sonderfälle, z. B. ein Port nur aus einem bestimmten Netz:
 # - { rule: allow, from: "198.51.100.0/24", port: 5432, proto: tcp, comment: "Postgres vom Büro" }
 firewall_extra_rules: []
+
+# Ports, auf denen beim ersten Einschalten von UFW ein Dienst öffentlich
+# lauscht, die aber bewusst geschlossen werden sollen. Ohne Eintrag hier
+# bricht die Rolle ab, statt den Dienst still abzuschneiden.
+# Format: [8080, 9000]
+firewall_close_ok_ports: []

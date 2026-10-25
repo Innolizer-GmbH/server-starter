@@ -1,0 +1,183 @@
+{#- Bericht aus playbooks/discover.yml. Befunde beginnen mit "- **[Kategorie]**",
+    damit discover.yml und /server-review sie zählen und auswerten können.
+    [Übernahme] = würde beim Ausrollen der Baseline aussperren oder einen
+    Dienst unterbrechen, wenn man es nicht vorher im Inventar berücksichtigt. -#}
+{%- set d = discovery -%}
+{%- set allow = [admin_user]
+      + ([breakglass_user | default('emergency')] if (breakglass_enabled | default(false) | bool) else [])
+      + (ssh_allow_users_extra | default([])) -%}
+{%- set open_ports = [22, 68, 546] + (firewall_open_ports | default([]) | map(attribute='port') | map('int') | list) -%}
+{%- set eff = d.sshd.effective -%}
+{%- set public_listen = d.listening
+      | rejectattr('address', 'match', '^(127\\.|::1$|localhost)')
+      | rejectattr('process', 'equalto', 'docker-proxy') | list -%}
+{%- set exposed = public_listen | rejectattr('port', 'in', open_ports) | list -%}
+{#- Die Rolle docker hat die daemon.json schon zusammengeführt (Drift-Check). -#}
+{%- set docker_managed = d.docker.installed and d.docker.daemon_json
+      and 'default-address-pools' in d.docker.daemon_json and 'log-opts' in d.docker.daemon_json -%}
+# Server {{ inventory_hostname }}
+
+> Bestandsaufnahme vom {{ now(utc=false).strftime('%Y-%m-%d %H:%M') }} mit
+> `playbooks/discover.yml`. Ist-Zustand, nichts wurde geändert. Rohdaten:
+> `{{ inventory_hostname }}.discover.json`.
+
+## Steckbrief
+
+| | |
+|---|---|
+| System | {{ d.os.name }} (Kernel {{ d.os.kernel }}){{ ', läuft im Container: ' ~ d.os.container if d.os.container | default('none') != 'none' else '' }} |
+| Ausstehende Updates | {{ d.os.upgradable }}{{ ', Neustart nötig' if d.os.reboot_required else '' }} |
+| User mit Login oder Schlüssel | {{ d.users | map(attribute='name') | join(', ') }} |
+| SSH | Port {{ eff.port | default('22') }}, root-Login: {{ eff.permitrootlogin | default('?') }}, Passwort: {{ eff.passwordauthentication | default('?') }} |
+| Firewall | {{ 'UFW aktiv' if d.firewall.ufw_active else ('firewalld aktiv' if d.firewall.firewalld_active else 'keine aktive UFW') }}{{ ', nft-Tabellen: ' ~ (d.firewall.nft_tables | join(', ')) if d.firewall.nft_tables else '' }} |
+| Docker | {{ ('ja, ' ~ (d.docker.packages | join(', ')) ~ ', ' ~ (d.docker.containers | length) ~ ' Container') if d.docker.installed else 'nein' }} |
+| Backup-Werkzeuge | {{ d.backups.tools | join(', ') if d.backups.tools else 'keine gefunden' }} |
+
+## Befunde
+
+{% set ns = namespace(n=0) %}
+{#- --- Übernahme-Risiken ------------------------------------------------- #}
+{% for u in d.users if u['keys'] and u.name not in allow and u.name != 'root' and u.name not in (ssh_lockout_ok_users | default([])) and u.name not in (admin_remove_users | default([])) %}
+{% set ns.n = ns.n + 1 %}
+- **[Übernahme]** User `{{ u.name }}` hat {{ u['keys'] | length }} SSH-Schlüssel, steht aber nicht in `ssh_allow_users`. `AllowUsers` würde ihn aussperren. Entscheiden: in `ssh_allow_users_extra` aufnehmen oder bewusst aussperren (dann in `ssh_lockout_ok_users`).
+{% endfor %}
+{% for p in exposed %}
+{% set ns.n = ns.n + 1 %}
+- **[Übernahme]** `{{ p.process or 'unbekannt' }}` lauscht öffentlich auf {{ p.proto }}/{{ p.port }} ({{ p.address }}). UFW mit "default deny" würde den Port schließen. Entscheiden: in `firewall_open_ports` aufnehmen, auf `127.0.0.1` binden oder bewusst schließen (dann in `firewall_close_ok_ports`).
+{% endfor %}
+{% if d.firewall.firewalld_active %}
+{% set ns.n = ns.n + 1 %}
+- **[Übernahme]** firewalld ist aktiv. UFW und firewalld zusammen ergeben unklare Regeln; die Rolle `firewall` bricht ab. Erst eine Firewall wählen.
+{% endif %}
+{% if d.firewall.nftables_service_enabled %}
+{% set ns.n = ns.n + 1 %}
+- **[Übernahme]** Der Dienst `nftables` ist aktiviert und lädt beim Boot eigene Regeln (`/etc/nftables.conf`). Prüfen, ob sie neben UFW gebraucht werden.
+{% endif %}
+{% if d.docker.installed and 'docker.io' in d.docker.packages %}
+{% set ns.n = ns.n + 1 %}
+- **[{{ 'Betrieb' if docker_managed else 'Übernahme' }}]** Docker kommt aus dem Ubuntu-Paket `docker.io`. Die Rolle `docker` installiert dann kein `docker-ce` darüber (Paketkonflikt), sondern verwaltet nur die Konfiguration. Ein Umstieg auf `docker-ce` ist ein eigener, geplanter Schritt.
+{% endif %}
+{% if d.docker.installed and d.docker.daemon_json and not docker_managed %}
+{% set ns.n = ns.n + 1 %}
+- **[Übernahme]** Es gibt eine eigene `/etc/docker/daemon.json` (Schlüssel: {{ d.docker.daemon_json.keys() | list | join(', ') }}). Die Rolle `docker` führt sie mit ihren Einstellungen zusammen; gleichnamige Schlüssel (`log-driver`, `log-opts`, `live-restore`, `default-address-pools`) werden überschrieben. Der Docker-Neustart danach startet Container ohne `live-restore` neu: Wartungsfenster einplanen.
+{% endif %}
+{% if d.docker.installed and d.docker.swarm == 'active' %}
+{% set ns.n = ns.n + 1 %}
+- **[Übernahme]** Docker Swarm ist aktiv. `live-restore` verträgt sich nicht mit Swarm; die Rolle `docker` lässt es dann weg.
+{% endif %}
+{% for u in d.users if u.sudo == 'nopasswd' and u.name != (breakglass_user | default('emergency')) %}
+{% set ns.n = ns.n + 1 %}
+- **[Übernahme]** `{{ u.name }}` darf sudo ohne Passwort{{ ' (das ist admin_user)' if u.name == admin_user else '' }}. Mit `admin_sudo_mode: password` verlangt sudo für den Admin-User danach ein Passwort; Regeln für andere User aus anderen Dateien in `/etc/sudoers.d/` bleiben stehen und meldet das Audit.
+{% endfor %}
+{#- --- Sicherheit --------------------------------------------------------- #}
+{% if eff.permitrootlogin | default('') != 'no' %}
+{% set ns.n = ns.n + 1 %}
+- **[Sicherheit]** root-Login per SSH ist erlaubt (`PermitRootLogin {{ eff.permitrootlogin | default('?') }}`).
+{% endif %}
+{% if eff.passwordauthentication | default('') == 'yes' or eff.kbdinteractiveauthentication | default('') == 'yes' %}
+{% set ns.n = ns.n + 1 %}
+- **[Sicherheit]** SSH nimmt Passwörter an. Vor dem Abschalten sicherstellen, dass alle, die rein müssen, einen Schlüssel haben.
+{% endif %}
+{% for c in d.docker.containers | default([]) if c.ports and (c.ports is search('0\\.0\\.0\\.0:|\\[::\\]:|:::')) %}
+{% set ns.n = ns.n + 1 %}
+- **[Sicherheit]** Container `{{ c.name }}` veröffentlicht Ports auf allen Adressen ({{ c.ports }}). Docker umgeht UFW; an `127.0.0.1` binden oder bewusst in `docker_firewall_public_ports`.
+{% endfor %}
+{% if not d.firewall.ufw_active and not d.firewall.firewalld_active and not d.firewall.nft_tables %}
+{% set ns.n = ns.n + 1 %}
+- **[Sicherheit]** Keine aktive Firewall gefunden.
+{% endif %}
+{% if not d.services['fail2ban'].active and not d.services['crowdsec'].active %}
+{% set ns.n = ns.n + 1 %}
+- **[Sicherheit]** Weder fail2ban noch CrowdSec läuft.
+{% endif %}
+{% if d.sysctl['kernel.kptr_restrict'] | default('0') != '2' or d.sysctl['net.ipv4.conf.all.accept_redirects'] | default('1') != '0' %}
+{% set ns.n = ns.n + 1 %}
+- **[Sicherheit]** Kernel-Parameter nicht gehärtet (z. B. `kernel.kptr_restrict = {{ d.sysctl['kernel.kptr_restrict'] | default('?') }}`). Rolle `sysctl_hardening`.
+{% endif %}
+{#- --- Betrieb ------------------------------------------------------------ #}
+{% if not d.backups.tools and not d.backups.timers and not d.backups.cron %}
+{% set ns.n = ns.n + 1 %}
+- **[Betrieb]** Kein Backup gefunden (keine Werkzeuge, Timer oder Cronjobs). Kein Dienst ohne Backup und Restore-Test: `docs/bausteine/backup.md`.
+{% elif d.backups.tools or d.backups.timers or d.backups.cron %}
+{% set ns.n = ns.n + 1 %}
+- **[Betrieb]** Backup-Spuren gefunden ({{ (d.backups.tools + d.backups.timers + ([(d.backups.cron | length) ~ ' Cronjobs'] if d.backups.cron else [])) | join(', ') }}). Klären, was gesichert wird, wohin, und wann zuletzt ein Restore getestet wurde.
+{% endif %}
+{% if d.os.upgradable | int > 0 or d.os.reboot_required %}
+{% set ns.n = ns.n + 1 %}
+- **[Betrieb]** {{ d.os.upgradable }} Pakete warten auf ein Update{{ ', ein Neustart steht aus' if d.os.reboot_required else '' }}.
+{% endif %}
+{% if not d.services['apt-daily-upgrade.timer'].enabled %}
+{% set ns.n = ns.n + 1 %}
+- **[Betrieb]** Automatische Sicherheitsupdates sind aus.
+{% endif %}
+{% if not d.services['systemd-timesyncd'].active and not d.services['chrony'].active and d.os.container | default('none') == 'none' %}
+{% set ns.n = ns.n + 1 %}
+- **[Betrieb]** Kein Zeitdienst aktiv (systemd-timesyncd oder chrony).
+{% endif %}
+{% for disk in d.disks if disk.used_pct | replace('%', '') | int >= 80 %}
+{% set ns.n = ns.n + 1 %}
+- **[Betrieb]** `{{ disk.mount }}` ist zu {{ disk.used_pct }} belegt (Betriebsziel: unter 80 %).
+{% endfor %}
+{% if ns.n == 0 %}
+Keine Befunde.
+{% endif %}
+
+## Details
+
+### User
+
+| User | Shell | Schlüssel | Passwort | sudo |
+|---|---|---|---|---|
+{% for u in d.users %}
+| `{{ u.name }}` | {{ u.shell }} | {% for k in u['keys'] %}{{ k.type }} {{ k.fingerprint }}{{ ' (' ~ k.comment ~ ')' if k.comment else '' }}{{ '<br>' if not loop.last else '' }}{% endfor %} | {{ {'P': 'gesetzt', 'L': 'gesperrt', 'NP': 'keins'}[u.password] | default(u.password) }} | {{ u.sudo }} |
+{% endfor %}
+
+sudoers-Dateien: {{ d.sudoers_files | map('regex_replace', '^', '`') | map('regex_replace', '$', '`') | join(', ') }}
+
+### SSH
+
+Drop-ins in `/etc/ssh/sshd_config.d/`: {{ d.sshd.dropins | join(', ') if d.sshd.dropins else 'keine' }}
+
+| Option | Wert |
+|---|---|
+{% for k, v in eff | dictsort %}
+| `{{ k }}` | {{ v }} |
+{% endfor %}
+
+### Lauschende Ports
+
+| Protokoll | Adresse | Port | Prozess |
+|---|---|---|---|
+{% for p in d.listening %}
+| {{ p.proto }} | {{ p.address }} | {{ p.port }} | {{ p.process }} |
+{% endfor %}
+
+### Docker
+
+{% if d.docker.installed %}
+Pakete: {{ d.docker.packages | join(', ') }}, Version {{ d.docker.version }}, Storage-Treiber {{ d.docker.storage_driver }}, Swarm: {{ d.docker.swarm }}
+
+| Container | Image | Status | Ports | Compose-Projekt |
+|---|---|---|---|---|
+{% for c in d.docker.containers %}
+| `{{ c.name }}` | {{ c.image }} | {{ c.status }} | {{ c.ports }} | {{ c.compose_project or '' }} |
+{% endfor %}
+{% else %}
+Nicht installiert.
+{% endif %}
+
+### Dienste
+
+| Dienst | aktiv | beim Boot |
+|---|---|---|
+{% for name, s in d.services | dictsort if s.active or s.enabled %}
+| {{ name }} | {{ 'ja' if s.active else 'nein' }} | {{ 'ja' if s.enabled else 'nein' }} |
+{% endfor %}
+
+### Platten
+
+| Mount | Typ | Größe | belegt |
+|---|---|---|---|
+{% for disk in d.disks %}
+| {{ disk.mount }} | {{ disk.type }} | {{ disk.size }} | {{ disk.used_pct }} |
+{% endfor %}

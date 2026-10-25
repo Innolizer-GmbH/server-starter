@@ -82,3 +82,20 @@ jobs:
           ansible-galaxy collection install -r requirements.yml
       - name: Ende-zu-Ende-Test gegen Ubuntu ${{ matrix.ubuntu }}, sudo ${{ matrix.sudo }}
         run: UBUNTU_VERSION=${{ matrix.ubuntu }} SUDO_MODE=${{ matrix.sudo }} tests/run.sh
+
+  e2e-existing:
+    # Übernahme eines gewachsenen Servers: weiterer User mit Schlüssel, Dienst
+    # auf dem Host, docker.io mit eigener daemon.json (tests/run-existing.sh)
+    needs: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Ansible
+        run: |
+          pip install ansible==14.5.0
+          ansible-galaxy collection install -r requirements.yml
+      - name: Übernahme eines bestehenden Servers
+        run: tests/run-existing.sh

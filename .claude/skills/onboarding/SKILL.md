@@ -40,6 +40,10 @@ erledigt hat (wer keine Webdienste hat, braucht keine Domain-Fragen).
 ### Runde 1: Ausgangslage
 - Wie viele Server, bei welchem Anbieter (Hetzner, IONOS, netcup, eigene
   Hardware, ...), welches Betriebssystem? Schon in Betrieb oder frisch?
+  **Server, die schon in Betrieb sind, nie mit dem Ablauf für frische Server
+  absichern.** Für sie das Interview trotzdem zu Ende führen (die
+  Entscheidungen gelten für alle Server), sie im Plan aber über
+  `/server-review` übernehmen: erst Bestandsaufnahme, dann schrittweise.
 - Wofür sind sie da? (Webseite, interne Tools, Nextcloud, Datenbank, Spielwiese)
 - Wie vertraut bist du mit Linux, SSH und Ansible?
 
@@ -122,6 +126,8 @@ Leite aus `docs/umgebung.md` die Bausteine ab, in dieser Reihenfolge:
    `docs/02-erster-server.md`). Im Modus sudo mit Passwort vorher
    `scripts/init-vault.sh` durch die Person. Bei mehreren Admins zuerst die Rolle
    `admin_user` erweitern (`docs/bausteine/zugang.md`).
+   **Server in Betrieb:** nicht so, sondern über `/server-review`
+   (Bestandsaufnahme mit `playbooks/discover.yml`, dann rollenweise).
 3. **Zugang** - Notfall-User, VPN, Geofence (`docs/bausteine/zugang.md`).
 4. **Backup** mit Restore-Test (`docs/bausteine/backup.md`), vor dem ersten
    Dienst mit Daten.

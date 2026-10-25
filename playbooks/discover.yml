@@ -1,0 +1,82 @@
+---
+# Bestandsaufnahme eines Servers, der noch nicht (oder nicht mehr ganz) von
+# diesem Repo verwaltet wird. Ändert auf dem Server nichts.
+#
+#   ansible-playbook playbooks/discover.yml -l altserver -e ansible_user=<user>
+#
+# Ergebnis auf deinem Rechner:
+#   docs/server/<name>.md              Bericht: Ist gegen Soll, Risiken der Übernahme
+#   docs/server/<name>.discover.json   Rohdaten für /server-review
+#
+# Läuft mit dem Zugang, den es auf dem Server schon gibt (-e ansible_user=...,
+# bei sudo mit Passwort zusätzlich --ask-become-pass). Gesammelt werden nur
+# Metadaten: Schlüssel als Fingerprint, keine Passwörter, keine .env-Inhalte.
+
+- name: Bestandsaufnahme
+  hosts: all
+  become: true
+  gather_facts: false
+
+  vars:
+    # Ablage der Berichte auf deinem Rechner
+    discover_report_dir: "{{ playbook_dir }}/../docs/server"
+
+  tasks:
+    # Auf einem schon übernommenen Server läuft Ansible als admin_user und
+    # braucht dessen sudo-Passwort. Auf einem fremden Server (anderer User)
+    # bleibt es beim Passwort aus --ask-become-pass; deshalb nur in diesem
+    # Fall und nicht als Play-Variable, die das überstimmen würde.
+    - name: sudo-Passwort des Admin-Users verwenden
+      ansible.builtin.set_fact:
+        ansible_become_password: "{{ admin_password }}"
+      when:
+        - ansible_user == admin_user
+        - admin_password | default('') | length > 0
+      no_log: true
+
+    - name: Bestand auf dem Server erfassen (nur lesen)
+      ansible.builtin.script:
+        cmd: files/discover.py
+        executable: python3
+      register: _discover
+      changed_when: false
+      check_mode: false
+
+    - name: Rohdaten auswerten
+      ansible.builtin.set_fact:
+        discovery: "{{ _discover.stdout | from_json }}"
+
+    - name: Verzeichnis für Berichte
+      ansible.builtin.file:
+        path: "{{ discover_report_dir }}"
+        state: directory
+        mode: "0755"
+      delegate_to: localhost
+      become: false
+
+    - name: Rohdaten speichern
+      ansible.builtin.copy:
+        content: "{{ discovery | to_nice_json }}\n"
+        dest: "{{ discover_report_dir }}/{{ inventory_hostname }}.discover.json"
+        mode: "0644"
+      delegate_to: localhost
+      become: false
+
+    - name: Bericht schreiben
+      ansible.builtin.template:
+        src: templates/server-report.md.j2
+        dest: "{{ discover_report_dir }}/{{ inventory_hostname }}.md"
+        mode: "0644"
+      delegate_to: localhost
+      become: false
+
+    - name: Ergebnis
+      ansible.builtin.debug:
+        msg: >-
+          Bericht: {{ discover_report_dir }}/{{ inventory_hostname }}.md
+          ({{ _findings_count }} Befunde, davon {{ _blockers_count }} mit Aussperr-
+          oder Ausfallrisiko bei der Übernahme)
+      vars:
+        _report: "{{ lookup('file', discover_report_dir ~ '/' ~ inventory_hostname ~ '.md') }}"
+        _findings_count: "{{ _report | regex_findall('^- \\*\\*', multiline=True) | length }}"
+        _blockers_count: "{{ _report | regex_findall('^- \\*\\*\\[Übernahme\\]', multiline=True) | length }}"

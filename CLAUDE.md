@@ -17,6 +17,9 @@ Einstieg für Menschen: `README.md`, Hintergründe in `docs/`.
   dort gelten, solange die Person nichts anderes beschließt; Abweichungen mit
   Begründung in `docs/umgebung.md` festhalten.
 - Nach jeder umgesetzten Änderung `docs/umgebung.md` nachziehen.
+- **Server, die schon laufen, nie wie frische Server behandeln.** Erst
+  `/server-review` (Bestandsaufnahme mit `playbooks/discover.yml`, ändert
+  nichts), dann Rolle für Rolle. Der Bericht liegt in `docs/server/<name>.md`.
 
 ## Oberste Regel: nie aussperren
 
@@ -30,7 +33,13 @@ Server kosten. Deshalb:
 - Neue Lockout-Gefahren nicht nur dokumentieren, sondern per `assert` im Code
   abfangen. Beispiele, die es schon gibt: `admin_ssh_keys` wird auf
   vollständige Schlüssel geprüft, `ssh_allow_users` muss `ansible_user`
-  enthalten, SSH wird in UFW freigegeben, bevor UFW mit "deny" startet.
+  enthalten, SSH wird in UFW freigegeben, bevor UFW mit "deny" startet,
+  `ssh_hardening` bricht ab, wenn ein User mit Schlüssel nicht in
+  `ssh_allow_users` steht, und `firewall` bricht ab, wenn beim ersten
+  Einschalten ein öffentlich lauschender Dienst abgeschnitten würde.
+- Bricht eine dieser Prüfungen ab, ist das eine offene Entscheidung für die
+  Person, kein Fehler, den du umgehst. Nie `ssh_lockout_ok_users` oder
+  `firewall_close_ok_ports` setzen, ohne dass die Person es ausdrücklich will.
 - Nie einen Schlüssel direkt auf dem Server in `authorized_keys` eintragen.
   Schlüssel gehören in `admin_ssh_keys` im Inventar; die Rolle überschreibt
   die Datei bei jedem Lauf.
@@ -87,8 +96,12 @@ Ein erfolgreicher Ansible-Lauf beweist nur, dass Ansible fertig ist.
 - Neue Rolle: in `playbooks/site.yml` mit Tag und `when`-Schalter eintragen,
   Prüfung in `playbooks/audit.yml` ergänzen, Abschnitt in `docs/03-absicherung.md`.
 - Vor dem Commit: `ansible-lint`, `ansible-playbook --syntax-check playbooks/*.yml`
-  und bei Änderungen an Rollen `tests/run.sh` (braucht Docker). Die CI führt
-  beides bei jedem Push aus.
+  und bei Änderungen an Rollen `tests/run.sh` und `tests/run-existing.sh`
+  (brauchen Docker). Die CI führt alles bei jedem Push aus.
+- In YAML-Blöcken (`>-`, `|`) mit `{{ }}` kommen Backslashes unverändert bei
+  Jinja an: in regulären Ausdrücken dort `\d`, nicht `\\d`. In
+  `"..."`-Strings wertet YAML Escapes aus, dort also `\\d`. Regex-Ausdrücke
+  mit echten Beispieldaten testen.
 
 ## Secrets
 

@@ -1,10 +1,21 @@
 ---
 # Nur diese User dürfen sich per SSH anmelden. Alle anderen werden von sshd
 # abgewiesen, auch wenn sie einen gültigen Schlüssel haben.
-# Der Notfall-User (Rolle breakglass) kommt automatisch dazu, wenn aktiv.
+# Berechnet aus admin_user, dem Notfall-User (Rolle breakglass, wenn aktiv)
+# und ssh_allow_users_extra. Nicht direkt überschreiben, sondern
+# ssh_allow_users_extra nutzen.
 ssh_allow_users: >-
   {{ [admin_user]
-     + ([breakglass_user | default('emergency')] if breakglass_enabled | default(false) | bool else []) }}
+     + ([breakglass_user | default('emergency')] if breakglass_enabled | default(false) | bool else [])
+     + ssh_allow_users_extra }}
+
+# Weitere User, die sich per SSH anmelden dürfen, z. B. ein bestehender
+# Deploy-User auf einem übernommenen Server.
+ssh_allow_users_extra: []
+
+# User, die SSH-Schlüssel haben, aber bewusst ausgesperrt werden sollen.
+# Ohne Eintrag hier bricht die Rolle ab, statt sie still auszusperren.
+ssh_lockout_ok_users: []
 
 # Port-Weiterleitung über SSH (ssh -L / -R). Aus ist sicherer; einschalten,
 # wenn du z. B. VS Code Remote-SSH nutzt oder eine Datenbank per Tunnel
