@@ -211,8 +211,12 @@ def backups():
         try:
             with open(f) as fh:
                 for line in fh:
-                    if re.search(r"backup|borg|restic|dump|rsync", line, re.I) and not line.lstrip().startswith("#"):
-                        cron.append(f"{f}: {line.strip()[:160]}")
+                    # Nur Datei und Stichwort, nie die Zeile selbst: Cron-Zeilen
+                    # enthalten oft Zugangsdaten (mysqldump -p..., *_PASSPHRASE=...,
+                    # URLs mit Benutzer und Passwort).
+                    m = re.search(r"backup|borg|restic|dump|rsync", line, re.I)
+                    if m and not line.lstrip().startswith("#"):
+                        cron.append(f"{f}: {m.group(0).lower()}")
         except OSError:
             continue
     return {"tools": tools, "timers": backup_timers, "cron": cron}

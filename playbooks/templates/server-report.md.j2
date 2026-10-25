@@ -100,7 +100,7 @@
 - **[Betrieb]** Kein Backup gefunden (keine Werkzeuge, Timer oder Cronjobs). Kein Dienst ohne Backup und Restore-Test: `docs/bausteine/backup.md`.
 {% elif d.backups.tools or d.backups.timers or d.backups.cron %}
 {% set ns.n = ns.n + 1 %}
-- **[Betrieb]** Backup-Spuren gefunden ({{ (d.backups.tools + d.backups.timers) | join(', ') }}{{ ', ' ~ (d.backups.cron | length) ~ ' Cronjobs' if d.backups.cron else '' }}). Klären, was gesichert wird, wohin, und wann zuletzt ein Restore getestet wurde.
+- **[Betrieb]** Backup-Spuren gefunden ({{ (d.backups.tools + d.backups.timers + ([(d.backups.cron | length) ~ ' Cronjobs'] if d.backups.cron else [])) | join(', ') }}). Klären, was gesichert wird, wohin, und wann zuletzt ein Restore getestet wurde.
 {% endif %}
 {% if d.os.upgradable | int > 0 or d.os.reboot_required %}
 {% set ns.n = ns.n + 1 %}

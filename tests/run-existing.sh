@@ -43,6 +43,8 @@ ExecStart=/usr/bin/python3 -m http.server 8080 --bind 0.0.0.0 --directory /srv/l
 WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload && systemctl enable --now legacy-web
+  # Backup-Cronjob mit Passwort in der Zeile (darf nie im Bericht landen)
+  echo "0 3 * * * root mysqldump -pGEHEIM-TESTWERT-42 app >/var/backups/app.sql" >/etc/cron.d/legacy-backup
   # Cloud-Init-Drop-in, das Passwörter erlaubt
   echo "PasswordAuthentication yes" >/etc/ssh/sshd_config.d/50-cloud-init.conf
   systemctl restart ssh
@@ -81,8 +83,11 @@ grep -q 'Ubuntu-Paket `docker.io`' "$REPORT" || fail "Bericht: docker.io fehlt"
 grep -q 'eigene `/etc/docker/daemon.json`' "$REPORT" || fail "Bericht: daemon.json fehlt"
 grep -q 'SSH nimmt Passwörter an' "$REPORT" || fail "Bericht: SSH-Passwörter fehlen"
 grep -q 'Container `legacy-app` veröffentlicht Ports' "$REPORT" || fail "Bericht: Container-Port fehlt"
-grep -q 'Kein Backup gefunden' "$REPORT" || fail "Bericht: fehlendes Backup nicht erkannt"
-echo "Bericht nennt deploy, 8080, docker.io, daemon.json, SSH-Passwörter, Container-Port, fehlendes Backup"
+grep -qF 'Backup-Spuren gefunden (1 Cronjobs)' "$REPORT" || fail "Bericht: Backup-Cronjob fehlt"
+if grep -rq 'GEHEIM-TESTWERT' "$WORK/reports"; then
+  fail "Bericht oder Rohdaten enthalten das Passwort aus dem Cronjob"
+fi
+echo "Bericht nennt deploy, 8080, docker.io, daemon.json, SSH-Passwörter, Container-Port, Backup-Cronjob, ohne dessen Passwort"
 
 step "Bootstrap"
 ansible-playbook playbooks/bootstrap.yml -e ansible_user=root
