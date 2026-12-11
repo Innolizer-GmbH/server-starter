@@ -33,7 +33,7 @@ Nutze einen festen Release-Stand (Tag), nicht den aktuellen `main`.
 | Firewall | UFW: eingehend alles zu außer SSH und den Ports, die du freigibst |
 | fail2ban | Sperrt IPs nach wiederholten Fehl-Logins |
 | Kernel | sysctl-Härtung nach CIS und Kernel Self Protection Project |
-| Updates | Sicherheitsupdates automatisch jede Nacht, optional mit Neustart |
+| Updates | Sicherheitsupdates automatisch jede Nacht, Neustart um 03:30, wenn ein Update ihn verlangt (abschaltbar) |
 | Docker (optional) | Offizielle Installation, Log-Begrenzung, Firewall für Container-Ports |
 | Audit | Ein Playbook, das den echten Zustand auf dem Server prüft |
 | Notfallzugang (optional, empfohlen) | User `emergency` mit eigenem, offline aufbewahrtem Schlüssel |

@@ -87,8 +87,10 @@ Nur wenn Dienste geplant sind.
   Webdienste öffentlich sind; fail2ban für einzelne, ruhige Server.
   -> `docs/bausteine/crowdsec.md`
 - SSH nur aus bestimmten Ländern? -> `docs/bausteine/zugang.md`
-- Automatische Neustarts nach Kernel-Updates erlaubt? Wenn ja, in welchem
-  Zeitfenster? Bei mehreren Servern gestaffelt.
+- Automatische Neustarts nach Kernel-Updates sind Standard (03:30, nur wenn
+  ein Update es verlangt). Passt das Zeitfenster? Gibt es einen Grund, der
+  dagegen spricht? Dann `unattended_upgrades_automatic_reboot: false` mit
+  Begründung in `docs/umgebung.md`. Bei mehreren Servern gestaffelt.
 
 ### Runde 5: Betrieb
 - **Backup ist nicht optional**, sobald Dienste oder Daten auf dem Server

@@ -206,10 +206,15 @@ Docker, VPNs oder Debugging bricht. Kurz:
   Sicherheitsupdates installiert.
 - Nur Sicherheitsquellen. Docker, Datenbanken aus Fremdquellen und alles
   andere aktualisierst du kontrolliert mit `playbooks/update.yml`.
-- Kernel-Updates wirken erst nach einem Neustart. Entweder
-  `unattended_upgrades_automatic_reboot: true` (Neustart um 03:30, wenn nötig)
-  oder regelmäßig `update.yml`. `audit.yml` meldet, wenn ein Neustart
-  aussteht.
+- Kernel-, libc- und systemd-Updates wirken erst nach einem Neustart. Deshalb
+  startet der Server standardmäßig um 03:30 neu, wenn ein Update es verlangt
+  (`unattended_upgrades_automatic_reboot: true`,
+  `unattended_upgrades_automatic_reboot_time`). Bei mehreren Servern die
+  Zeiten im Inventar staffeln.
+- Darf ein Server nachts nicht neu starten, im Inventar
+  `unattended_upgrades_automatic_reboot: false` setzen, den Grund in
+  `docs/umgebung.md` festhalten und regelmäßig `update.yml` laufen lassen.
+  `audit.yml` meldet, wenn ein Neustart aussteht.
 
 ## Zeit
 

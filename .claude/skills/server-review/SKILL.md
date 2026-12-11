@@ -91,7 +91,11 @@ Lege einen Plan vor: welche Rollen in welcher Reihenfolge, was jede auf
 diesem Server ändert, was davon Dienste unterbricht, und welches
 Wartungsfenster es braucht. Empfohlene Reihenfolge, jeweils mit `--tags`:
 
-1. `updates`, `sysctl` - ändern nichts am Zugang
+1. `updates`, `sysctl` - ändern nichts am Zugang. Achtung: `updates`
+   schaltet den automatischen Neustart um 03:30 ein (nur wenn ein Update
+   ihn verlangt). Vorher klären, ob die Dienste danach von selbst starten
+   und ob der Server nachts neu starten darf; sonst
+   `unattended_upgrades_automatic_reboot: false` ins Inventar.
 2. `admin_user`, `breakglass` - neuer Zugang, Login-Test
 3. `ssh` - erst wenn der neue Zugang nachweislich geht
 4. `fail2ban`

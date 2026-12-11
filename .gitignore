@@ -4,3 +4,4 @@ __pycache__/
 .vault_pass*
 .env
 .DS_Store
+.ansible/
