@@ -23,6 +23,14 @@ AllowAgentForwarding {{ 'yes' if ssh_allow_agent_forwarding | bool else 'no' }}
 PermitTunnel no
 PermitUserEnvironment no
 
+# Schwache Verfahren aus dem OpenSSH-Standard entfernen ("-" = entfernen)
+{% if ssh_kex_algorithms_remove | length > 0 %}
+KexAlgorithms -{{ ssh_kex_algorithms_remove | join(',') }}
+{% endif %}
+{% if ssh_macs_remove | length > 0 %}
+MACs -{{ ssh_macs_remove | join(',') }}
+{% endif %}
+
 # Halb geöffnete Logins und tote Sitzungen nicht ewig halten
 LoginGraceTime 30
 ClientAliveInterval 300

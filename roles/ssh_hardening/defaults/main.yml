@@ -25,3 +25,34 @@ ssh_allow_tcp_forwarding: false
 # Agent-Weiterleitung (ssh -A). Wer root auf dem Server hat, kann den
 # weitergeleiteten Agent nutzen. Lieber ProxyJump verwenden.
 ssh_allow_agent_forwarding: false
+
+# Schwache Verfahren, die aus OpenSSHs eingebautem Standard entfernt werden.
+# Die Rolle schreibt sie mit "-" davor; laut man sshd_config werden die
+# Einträge dann "aus dem Standard entfernt, statt ihn zu ersetzen". Neue
+# Verfahren späterer OpenSSH-Versionen (z. B. mlkem768x25519-sha256 in Ubuntu
+# 26.04) bleiben so automatisch erhalten.
+#
+# Auswahl nach dem ssh-audit Hardening Guide für Ubuntu 24.04 LTS Server
+# (https://www.sshaudit.com/hardening_guides.html): keine NIST-Kurven, kein
+# Diffie-Hellman mit 2048 Bit (group14), keine SHA-1-MACs, keine 64-Bit-Tags
+# (umac-64), nur Encrypt-then-MAC (-etm). Übrig bleiben genau die MACs des
+# Leitfadens: umac-128-etm, hmac-sha2-256-etm, hmac-sha2-512-etm.
+#
+# Bewusst nicht übernommen: Der Leitfaden entfernt auch den ECDSA-Host-Key
+# und verlangt RSA-Schlüssel ab 3072 Bit (RequiredRSASize). Beides kann
+# bestehende Logins brechen (known_hosts mit nur ECDSA-Eintrag, Admin mit
+# RSA-2048-Schlüssel) und gehört in eine eigene, geprüfte Änderung.
+# Leere Liste = OpenSSH-Standard unverändert.
+ssh_kex_algorithms_remove:
+  - ecdh-sha2-nistp256
+  - ecdh-sha2-nistp384
+  - ecdh-sha2-nistp521
+  - diffie-hellman-group14-sha256
+ssh_macs_remove:
+  - umac-64-etm@openssh.com
+  - hmac-sha1-etm@openssh.com
+  - umac-64@openssh.com
+  - umac-128@openssh.com
+  - hmac-sha2-256
+  - hmac-sha2-512
+  - hmac-sha1

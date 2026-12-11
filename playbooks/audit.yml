@@ -38,6 +38,28 @@
         fail_msg: "sshd erlaubt mehr als Schlüssel-Login oder AllowUsers fehlt. Ausgabe von 'sshd -T' prüfen."
         success_msg: "SSH: nur Schlüssel, kein root-Login, AllowUsers gesetzt"
 
+    # Was roles/ssh_hardening entfernt (ssh_kex_algorithms_remove,
+    # ssh_macs_remove), darf in der effektiven Konfiguration nicht auftauchen.
+    # Geprüft wird auf die Muster, weil das Audit die Rollen-Defaults nicht
+    # kennt. Übersprungen nur, wenn beide Listen im Inventar bewusst leer sind.
+    - name: Keine schwachen SSH-Verfahren
+      ansible.builtin.assert:
+        that: _weak | length == 0
+        fail_msg: >-
+          sshd bietet noch schwache Verfahren an: {{ _weak | join(', ') }}.
+          Kommen sie aus einem fremden Drop-in vor 00-hardening.conf? sshd -T prüfen.
+        success_msg: "SSH: keine NIST-Kurven, kein group14, keine SHA-1-, umac-64- oder Nicht-etm-MACs"
+      vars:
+        _kex: "{{ (_sshd.stdout_lines | select('match', '^kexalgorithms ') | first | default('x -')).split(' ')[1].split(',') }}"
+        _macs: "{{ (_sshd.stdout_lines | select('match', '^macs ') | first | default('x -')).split(' ')[1].split(',') }}"
+        _weak: >-
+          {{ ((_kex | select('search', 'nistp|group14|group1-|sha1') | list)
+             + (_macs | select('search', 'sha1|umac-64') | list)
+             + (_macs | reject('search', '-etm@') | list)) | unique }}
+      when: >-
+        not ((ssh_kex_algorithms_remove | default(['x']) | length == 0)
+             and (ssh_macs_remove | default(['x']) | length == 0))
+
     # sudo -l -U zeigt die wirksamen Regeln aus allen sudoers-Dateien, auch
     # aus solchen, die Ansible nicht verwaltet (z. B. cloud-init).
     - name: sudo-Regeln des Admin-Users
