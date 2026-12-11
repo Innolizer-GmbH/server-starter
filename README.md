@@ -2,6 +2,11 @@
 
 [![CI](https://github.com/Innolizer-GmbH/server-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/Innolizer-GmbH/server-starter/actions/workflows/ci.yml)
 
+> **English:** An Ansible starter kit that hardens Ubuntu servers (SSH,
+> firewall, fail2ban, sysctl, automatic security updates, Docker firewall,
+> encrypted backups, audit playbook), plus a Claude Code onboarding workflow
+> that tailors it to your environment. Documentation is in German.
+
 Ein Ansible-Startpaket, das einen frischen Ubuntu-Server in einen sauber
 abgesicherten Grundzustand bringt, und ein Onboarding-Workflow für
 Claude Code, der das Paket auf deine Umgebung zuschneidet: Er fragt ab, was
@@ -52,7 +57,8 @@ hängen zu stark von deiner Umgebung ab, um sie fertig vorzugeben.
 ## Start mit Claude Code (empfohlen)
 
 ```bash
-git clone <dieses-repo> meine-server && cd meine-server
+git clone https://github.com/Innolizer-GmbH/server-starter.git meine-server && cd meine-server
+git checkout v0.4.0   # fester Release-Stand, siehe Status
 claude
 ```
 
@@ -73,6 +79,11 @@ weiter.
 Bestandsaufnahme, die nichts ändert, dann Rolle für Rolle, ohne Admins
 auszusperren oder Dienste abzuschneiden. Ohne Claude Code:
 [docs/06-bestehenden-server-uebernehmen.md](docs/06-bestehenden-server-uebernehmen.md).
+
+**Mit Coolify** (z. B. für Digitalmacher OS): Der Schalter
+`coolify_enabled` lässt Coolify per SSH auf den eigenen Server, ohne root
+für den Rest der Welt zu öffnen. Ablauf und Backup in
+[docs/bausteine/coolify.md](docs/bausteine/coolify.md).
 
 Später funktioniert `/onboarding` auch für Änderungen ("ich brauche
 jetzt doch Traefik") und zum Abgleich, ob die Server noch zur Beschreibung
