@@ -1,0 +1,146 @@
+# Baustein: Coolify
+
+[Coolify](https://coolify.io) ist eine selbst gehostete Plattform, die Apps,
+Datenbanken und Dienste als Docker-Container ausrollt (z. B. für
+Digitalmacher OS). Dieses Repo installiert Coolify nicht, sondern sichert den
+Server so ab, dass Coolify darauf arbeiten kann, ohne die Grundabsicherung
+aufzuweichen.
+
+Voraussetzung: Grundabsicherung mit `docker_enabled: true`.
+
+## Was `coolify_enabled: true` ändert
+
+| Bereich | Ohne Coolify | Mit `coolify_enabled: true` |
+|---|---|---|
+| root per SSH | nie | nur aus Coolifys Docker-Netz `coolify`, nur per Schlüssel |
+| Öffentliche Container-Ports | `docker_firewall_public_ports` | zusätzlich 80/tcp, 443/tcp, 443/udp (Coolify-Proxy) |
+| Coolify-Dashboard (8000), Terminal (6001, 6002) | - | zu, nur aus `trusted_networks` erreichbar |
+| Audit | root von außen verboten | zusätzlich: root aus dem Coolify-Container nur per Schlüssel |
+
+Coolify verwaltet auch den eigenen Server ("localhost") per SSH als root aus
+seinem Container heraus. Die Rolle `ssh_hardening` erlaubt das genau für die
+Netze des Docker-Netzes `coolify`, und zwar doppelt: `root@<netz>` in
+`AllowUsers` und `PermitRootLogin prohibit-password` in einem
+`Match Address`-Block. Von jeder anderen Adresse bleibt root verboten.
+
+Die Netze liest die Rolle auf dem Server aus (`docker network inspect
+coolify`). Gibt es das Netz noch nicht, gilt ersatzweise
+`docker_address_pools`, aus dem Docker es später anlegt. Nur wenn die
+Erkennung nicht passt: `ssh_coolify_root_sources` im Inventar setzen.
+
+Schutz vor Aussperren: Ist Coolify installiert (`/data/coolify/source`
+existiert) und `coolify_enabled` nicht gesetzt, bricht `ssh_hardening` ab,
+statt Coolify still den root-Zugang zu nehmen. `site.yml` bricht ab, wenn
+`coolify_enabled` ohne `docker_enabled` oder ohne `docker_firewall_enabled`
+gesetzt ist: Ohne Docker-Firewall wären Dashboard und Terminal an UFW vorbei
+öffentlich.
+
+## Entscheidungen
+
+### Reihenfolge auf einem neuen Server
+1. Im Inventar für den Server:
+   ```yaml
+   docker_enabled: true
+   coolify_enabled: true
+   docker_firewall_log_only: false
+   trusted_networks: ["198.51.100.7/32"]   # Admin-IP oder VPN, für das Dashboard
+   ```
+2. `bootstrap.yml`, dann `site.yml` wie in `docs/02-erster-server.md`.
+   Docker kommt damit aus dem offiziellen Repository, mit Log-Begrenzung
+   und dem Adressbereich aus `docker_address_pools`.
+3. Coolify nach der offiziellen Anleitung installieren
+   (https://coolify.io/docs/start-with-self-hosted). Das Skript
+   installiert Docker nur, wenn es fehlt, und lässt einen schon gesetzten
+   Adressbereich in `/etc/docker/daemon.json` stehen.
+4. `ansible-playbook playbooks/site.yml -l <server> --tags ssh` erneut. Ab
+   jetzt gilt der root-Login nur noch für das echte Netz `coolify` statt für
+   den ganzen Adressbereich.
+5. In Coolify den Server "localhost" validieren. Schlägt das fehl:
+   `sshd -T -C user=root,host=coolify,addr=<IP des Containers coolify>` muss
+   `permitrootlogin without-password` (oder `prohibit-password`) zeigen.
+
+### Bestehender Server mit Coolify
+Wie jeder laufende Server: erst `/server-review`, dann Rolle für Rolle.
+Besonderheiten:
+- Ein vorhandenes `/etc/ssh/sshd_config.d/00-coolify.conf` (z. B. aus einem
+  Einrichtungsskript) entfernt die Rolle; die Freigabe steht danach in
+  `00-hardening.conf`. Das Skript, das es angelegt hat, darf es nicht
+  wieder anlegen.
+- `root` gehört nicht in `ssh_allow_users_extra`; die Freigabe kommt aus
+  `coolify_enabled` und ist auf das Coolify-Netz beschränkt.
+- Hat Coolify Docker selbst installiert, nutzt Docker meist `10.0.0.0/8`.
+  Die Rolle `docker` setzt `docker_address_pools`; das gilt nur für neue
+  Netze, startet Docker aber neu: Wartungsfenster einplanen.
+
+### Dashboard erreichen
+Das Dashboard (Port 8000 auf dem Host, 8080 im Container) und das Terminal
+(6001, 6002) sind nur aus `trusted_networks` erreichbar. Alternativen:
+- Dashboard über eine eigene Domain hinter dem Coolify-Proxy (Einstellung in
+  Coolify). Die Coolify-Doku empfiehlt, 8000, 6001 und 6002 dann zu
+  schließen; hier sind sie ohnehin zu.
+- Zusätzlich an `127.0.0.1` binden, mit `/data/coolify/source/docker-compose.custom.yml`
+  nach https://coolify.io/docs/knowledge-base/server/firewall. Für einen
+  SSH-Tunnel braucht es dann `ssh_allow_tcp_forwarding: true`.
+
+### Apps nicht ins Netz `coolify`
+Im Netz `coolify` hängen Coolify selbst, seine Datenbank (`coolify-db`) und
+Redis (`coolify-redis`). Eine App im selben Netz erreicht diese direkt und
+kann sich per SSH an den Host wenden, aus genau dem Netz, aus dem root
+erlaubt ist. Deshalb Apps in eigene Netze ausrollen (in Coolify: eigene
+"Destination" pro Projekt oder Umgebung). Prüfen:
+```bash
+docker network inspect coolify --format '{{range .Containers}}{{.Name}} {{end}}'
+```
+Darin sollten nur Coolify-eigene Container und der Proxy stehen.
+
+### Ports von Apps
+Apps veröffentlichen keine Ports (`ports:`), sondern laufen über den
+Coolify-Proxy. Achtung: `docker_firewall` erkennt öffentliche Ports am Port
+**im Container**. Mit Coolify sind 80 und 443 im Container freigegeben, also
+wäre auch eine App mit `ports: "8081:80"` von außen erreichbar.
+
+### Updates von Coolify
+Coolify aktualisiert sich standardmäßig selbst und holt dabei neue Images.
+Das widerspricht der Regel "Images auf exakte Version festlegen" in diesem
+Repo, ist aber Coolifys Betriebsmodell. Entscheidung in `docs/umgebung.md`
+festhalten (automatisch oder von Hand in Coolify). Trivy scannt die
+Coolify-Images mit.
+
+## Backup
+
+Harte Regel wie für jeden Dienst: fertig erst mit Backup und Restore-Test.
+
+- **Coolify selbst:** `/data/coolify` in `backup_source_directories`. Darin
+  liegt `/data/coolify/source/.env` mit dem `APP_KEY`, mit dem Coolify Werte
+  in seiner Datenbank verschlüsselt. Laut Coolify-Doku braucht man diese
+  Datei, um Coolify aus einem Backup wiederherzustellen. Außerdem die
+  SSH-Schlüssel unter `/data/coolify/ssh`.
+- **Coolify-Datenbank:**
+  ```yaml
+  backup_postgres_dumps:
+    - { container: coolify-db, user: <DB_USERNAME>, database: coolify }
+  ```
+  `DB_USERNAME` mit `sudo grep '^DB_USERNAME=' /data/coolify/source/.env`
+  ablesen (kein Secret). Die `.env` nie per `source` laden.
+- **Apps:** Datenbanken pro Container in `backup_postgres_dumps` oder
+  Coolifys eigene geplante Datenbank-Backups; Datei-Volumes über ihren Pfad
+  unter `/var/lib/docker/volumes/` in `backup_source_directories`.
+
+## Fallen
+
+- `docker_firewall_log_only: true` (Standard) blockt nichts. Bis
+  `false` gesetzt ist, sind Dashboard und Terminal öffentlich.
+- IPv6: Hat der Server eine öffentliche IPv6-Adresse, gilt alles oben auch
+  dort. Von außen über IPv6 prüfen, nicht nur über IPv4.
+- Ein Einrichtungsskript, das `00-coolify.conf` neu schreibt, und
+  `site.yml`, das es entfernt, arbeiten gegeneinander. Eines von beiden
+  muss es lassen.
+
+## Prüfen (von außen)
+
+```bash
+ansible-playbook playbooks/audit.yml -l <server>    # root nur für Coolify
+nc -zv <server> 8000        # muss scheitern (außer aus trusted_networks)
+ssh root@<server> true      # muss scheitern
+curl -sI https://<app-domain>/   # App über den Proxy erreichbar
+```

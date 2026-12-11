@@ -39,6 +39,7 @@ Nutze einen festen Release-Stand (Tag), nicht den aktuellen `main`.
 | Notfallzugang (optional, empfohlen) | User `emergency` mit eigenem, offline aufbewahrtem Schlüssel |
 | Trivy (an mit Docker) | Wöchentlicher Schwachstellen-Scan der Container, meldet nur neue Funde |
 | Backup (optional, Pflicht mit Daten) | borgmatic: verschlüsselt, Datenbank-Dumps, Meldung bei Fehler und Ausbleiben, Restore-Test-Playbook |
+| Coolify (optional) | Schalter `coolify_enabled`: root nur aus Coolifys Docker-Netz, Proxy öffentlich, Dashboard nur für eigene Netze |
 | Logs und Metriken (optional) | Grafana Alloy, node-exporter, cadvisor als Agenten; der zentrale Loki/Prometheus/Grafana-Server ist nicht enthalten |
 
 Nicht fertig eingebaut, aber als **Bausteine** beschrieben, die das
@@ -171,6 +172,7 @@ Bausteine:
 - [Schwachstellen-Scan mit Trivy](docs/bausteine/trivy.md)
 - [Logs und Metriken](docs/bausteine/logging-metriken.md)
 - [Backup](docs/bausteine/backup.md)
+- [Coolify](docs/bausteine/coolify.md) (z. B. für Digitalmacher OS)
 - [Monitoring](docs/bausteine/monitoring.md)
 
 ## Getestet

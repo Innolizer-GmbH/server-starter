@@ -41,6 +41,20 @@
         quiet: true
       tags: always
 
+    # Ohne docker_firewall wären Coolifys Dashboard (8000) und Terminal
+    # (6001, 6002) an UFW vorbei öffentlich erreichbar.
+    - name: Coolify braucht Docker und die Docker-Firewall
+      ansible.builtin.assert:
+        that:
+          - docker_enabled | bool
+          - docker_firewall_enabled | default(true) | bool
+        fail_msg: >-
+          coolify_enabled verlangt docker_enabled: true und
+          docker_firewall_enabled: true (docs/bausteine/coolify.md).
+        quiet: true
+      when: coolify_enabled | default(false) | bool
+      tags: always
+
   roles:
     - role: admin_user
       tags: [admin_user, ssh]

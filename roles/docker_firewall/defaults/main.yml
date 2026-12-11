@@ -21,5 +21,15 @@ docker_firewall_trusted_sources: "{{ trusted_networks | default([]) }}"
 # Traefik hier 80 und 443 eintragen (docs/bausteine/traefik.md).
 docker_firewall_public_ports: []
 
+# Nur mit coolify_enabled: Ports des Coolify-Proxys, die zusätzlich zu
+# docker_firewall_public_ports öffentlich sind. 443/udp ist HTTP/3. Coolifys
+# Dashboard (Port 8080 im Container, 8000 auf dem Host) und das Terminal
+# (6001, 6002) stehen bewusst nicht hier: Sie bleiben zu und sind nur aus
+# trusted_networks erreichbar (docs/bausteine/coolify.md).
+docker_firewall_coolify_ports:
+  - { port: 80, proto: tcp }
+  - { port: 443, proto: tcp }
+  - { port: 443, proto: udp }
+
 # Verkehr aus Containern erkennt das Skript an der Schnittstelle (docker0,
 # br-*), nicht am Absender. Deshalb gibt es keine Liste interner Netze.

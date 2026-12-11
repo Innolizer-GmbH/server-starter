@@ -12,9 +12,10 @@ KbdInteractiveAuthentication no
 PermitEmptyPasswords no
 AuthenticationMethods publickey
 
+{% set _root_sources = (_ssh_root_sources | default([])) if (coolify_enabled | default(false) | bool) else [] %}
 # Kein direkter root-Login, nur diese User
 PermitRootLogin no
-AllowUsers {{ ssh_allow_users | join(' ') }}
+AllowUsers {{ (ssh_allow_users + (_root_sources | map('regex_replace', '^', 'root@') | list)) | join(' ') }}
 
 # Weniger Angriffsfläche
 X11Forwarding no
@@ -35,3 +36,11 @@ MACs -{{ ssh_macs_remove | join(',') }}
 LoginGraceTime 30
 ClientAliveInterval 300
 ClientAliveCountMax 2
+{% if _root_sources | length > 0 %}
+
+# Coolify: root nur aus seinem Docker-Netz und nur per Schlüssel
+# (coolify_enabled, docs/bausteine/coolify.md). Muss am Ende stehen: alles
+# nach "Match" gilt nur noch für passende Verbindungen.
+Match Address {{ _root_sources | join(',') }}
+    PermitRootLogin prohibit-password
+{% endif %}

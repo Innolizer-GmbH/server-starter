@@ -17,6 +17,14 @@ ssh_allow_users_extra: []
 # Ohne Eintrag hier bricht die Rolle ab, statt sie still auszusperren.
 ssh_lockout_ok_users: []
 
+# Nur mit coolify_enabled: Netze, aus denen root sich per Schlüssel anmelden
+# darf. Leer = automatisch: die Netze des Docker-Netzes "coolify" auf dem
+# Server, solange Coolify noch nicht installiert ist ersatzweise
+# docker_address_pools (dort legt Docker das Netz später an). Nach der
+# Installation von Coolify site.yml --tags ssh erneut laufen lassen, dann
+# gilt nur noch das echte Netz. Nur setzen, wenn die Erkennung nicht passt.
+ssh_coolify_root_sources: []
+
 # Port-Weiterleitung über SSH (ssh -L / -R). Aus ist sicherer; einschalten,
 # wenn du z. B. VS Code Remote-SSH nutzt oder eine Datenbank per Tunnel
 # erreichen willst.

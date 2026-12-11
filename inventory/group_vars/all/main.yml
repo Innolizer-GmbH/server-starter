@@ -59,6 +59,11 @@ timezone: Europe/Berlin
 # Docker installieren und absichern (Rollen docker + docker_firewall).
 docker_enabled: false
 
+# Coolify (z. B. für Digitalmacher OS) auf diesem Server. Erlaubt root-Login
+# per Schlüssel nur aus Coolifys Docker-Netz und gibt den Coolify-Proxy
+# (80, 443) frei. Braucht docker_enabled. Siehe docs/bausteine/coolify.md.
+coolify_enabled: false
+
 # fail2ban gegen Login-Angriffe. Abschalten, wenn CrowdSec SSH übernimmt
 # (docs/bausteine/crowdsec.md). Das Abschalten entfernt fail2ban nicht.
 fail2ban_enabled: true

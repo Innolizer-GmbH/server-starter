@@ -43,7 +43,7 @@ apply() {
   done
 
   # 4. Bewusst öffentliche Ports (Port im Container)
-{% for p in docker_firewall_public_ports %}
+{% for p in _docker_fw_public_ports %}
   "$ipt" -A DOCKER-USER -p {{ p.proto | default('tcp') }} --dport {{ p.port }} -m conntrack --ctstate NEW -j RETURN
 {% endfor %}
 

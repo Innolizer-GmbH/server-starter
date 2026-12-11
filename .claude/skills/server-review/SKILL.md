@@ -60,6 +60,11 @@ Kategorie:
 Ordne zusätzlich ein, was der Bericht nicht automatisch erkennt:
 - Laufen Dienste ohne Docker direkt auf dem Host (nginx, Datenbank)? Wer
   betreibt sie, gibt es dafür Konfiguration, die gesichert werden muss?
+- Läuft Coolify (`/data/coolify`, Container `coolify`, ein
+  `00-coolify.conf` unter `/etc/ssh/sshd_config.d/`)? Dann braucht der Server
+  `coolify_enabled: true`, sonst bricht `ssh_hardening` ab. Apps im Netz
+  `coolify` und das Backup von `/data/coolify` gehören in den Plan
+  (`docs/bausteine/coolify.md`).
 - Gibt es Compose-Projekte ohne Ansible? Sie werden nicht automatisch
   übernommen; ob sie nach `/opt/stacks` und unter `compose@` kommen, ist ein
   eigener Baustein (`docs/bausteine/dienst.md`).

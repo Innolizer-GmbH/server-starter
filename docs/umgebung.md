@@ -36,6 +36,7 @@ sie etwas ändern.
 | Backup | offen | Pflicht, sobald Daten auf dem Server liegen |
 | Traefik mit Zertifikaten | offen | |
 | CrowdSec | offen | |
+| Coolify | offen | |
 | Trivy-Scan | offen | an, sobald Docker an ist |
 | Monitoring von außen | offen | |
 | Logs und Metriken (Agenten) | offen | |

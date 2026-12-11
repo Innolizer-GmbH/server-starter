@@ -64,6 +64,7 @@ durch eine fremde Datei in `/etc/sudoers.d/`).
 | `AllowUsers ops` | Nur gelistete User, auch wenn ein anderer User einen Schlüssel hat. |
 | `X11Forwarding no`, `AllowTcpForwarding no`, `AllowAgentForwarding no`, `PermitTunnel no` | Der Server wird kein Sprungbrett ins interne Netz. |
 | `LoginGraceTime 30`, `ClientAliveInterval 300`, `ClientAliveCountMax 2` | Halb offene Logins und tote Sitzungen werden beendet. |
+| `KexAlgorithms -...`, `MACs -...` | Entfernt schwache Verfahren aus OpenSSHs Standard: NIST-Kurven, Diffie-Hellman mit 2048 Bit, SHA-1- und umac-64-MACs, MACs ohne Encrypt-then-MAC. Nach dem ssh-audit Hardening Guide für Ubuntu 24.04. Das "-" erhält neue Standardverfahren späterer OpenSSH-Versionen. |
 
 **Warum `00-` im Dateinamen?** sshd nimmt pro Option den **ersten**
 gefundenen Wert, und Drop-ins werden alphabetisch gelesen. Cloud-Images legen
@@ -78,6 +79,10 @@ systemd-Unit). Schlüssel-Login plus fail2ban ist die eigentliche Absicherung.
 
 **VS Code Remote-SSH oder Datenbank-Tunnel?** Braucht
 `ssh_allow_tcp_forwarding: true`.
+
+**Coolify?** Mit `coolify_enabled: true` darf root sich per Schlüssel
+anmelden, aber nur aus Coolifys Docker-Netz. Von überall sonst bleibt es bei
+`PermitRootLogin no`. Details in `docs/bausteine/coolify.md`.
 
 **Prüfen:** `sudo sshd -T | grep -E 'passwordauth|permitroot|allowusers'`
 zeigt die effektive Konfiguration nach allen Drop-ins. `audit.yml` prüft das.

@@ -20,7 +20,9 @@
   tasks:
     # --- SSH ----------------------------------------------------------------
     # sshd -T zeigt die effektive Konfiguration nach allen Drop-ins. Nur das
-    # zählt, nicht was in einer einzelnen Datei steht.
+    # zählt, nicht was in einer einzelnen Datei steht. Verglichen wird in
+    # Kleinschrift: OpenSSH 9.6 (Ubuntu 24.04) schreibt "permitrootlogin",
+    # OpenSSH 10.5 schreibt "PermitRootLogin".
     - name: Effektive sshd-Konfiguration lesen
       ansible.builtin.command: /usr/sbin/sshd -T
       register: _sshd
@@ -29,12 +31,12 @@
     - name: SSH nur per Schlüssel, kein root
       ansible.builtin.assert:
         that:
-          - "'passwordauthentication no' in _sshd.stdout_lines"
-          - "'kbdinteractiveauthentication no' in _sshd.stdout_lines"
-          - "'permitrootlogin no' in _sshd.stdout_lines"
-          - "'pubkeyauthentication yes' in _sshd.stdout_lines"
+          - "'passwordauthentication no' in (_sshd.stdout | lower).splitlines()"
+          - "'kbdinteractiveauthentication no' in (_sshd.stdout | lower).splitlines()"
+          - "'permitrootlogin no' in (_sshd.stdout | lower).splitlines()"
+          - "'pubkeyauthentication yes' in (_sshd.stdout | lower).splitlines()"
           - >-
-            (_sshd.stdout_lines | select('match', '^allowusers ') | list | length) > 0
+            ((_sshd.stdout | lower).splitlines() | select('match', '^allowusers ') | list | length) > 0
         fail_msg: "sshd erlaubt mehr als Schlüssel-Login oder AllowUsers fehlt. Ausgabe von 'sshd -T' prüfen."
         success_msg: "SSH: nur Schlüssel, kein root-Login, AllowUsers gesetzt"
 
@@ -50,8 +52,8 @@
           Kommen sie aus einem fremden Drop-in vor 00-hardening.conf? sshd -T prüfen.
         success_msg: "SSH: keine NIST-Kurven, kein group14, keine SHA-1-, umac-64- oder Nicht-etm-MACs"
       vars:
-        _kex: "{{ (_sshd.stdout_lines | select('match', '^kexalgorithms ') | first | default('x -')).split(' ')[1].split(',') }}"
-        _macs: "{{ (_sshd.stdout_lines | select('match', '^macs ') | first | default('x -')).split(' ')[1].split(',') }}"
+        _kex: "{{ ((_sshd.stdout | lower).splitlines() | select('match', '^kexalgorithms ') | first | default('x -')).split(' ')[1].split(',') }}"
+        _macs: "{{ ((_sshd.stdout | lower).splitlines() | select('match', '^macs ') | first | default('x -')).split(' ')[1].split(',') }}"
         _weak: >-
           {{ ((_kex | select('search', 'nistp|group14|group1-|sha1') | list)
              + (_macs | select('search', 'sha1|umac-64') | list)
@@ -59,6 +61,55 @@
       when: >-
         not ((ssh_kex_algorithms_remove | default(['x']) | length == 0)
              and (ssh_macs_remove | default(['x']) | length == 0))
+
+    # Coolify darf root nur aus seinem Docker-Netz (roles/ssh_hardening).
+    # sshd -T -C wertet die Match-Blöcke für eine gedachte Verbindung aus:
+    # einmal von einer fremden Adresse (Dokumentationsnetz, RFC 5737), einmal
+    # von der Adresse des Coolify-Containers.
+    - name: root-Login von außen (Coolify)
+      ansible.builtin.command: /usr/sbin/sshd -T -C user=root,host=audit.invalid,addr=198.51.100.1
+      register: _sshd_root_outside
+      changed_when: false
+      when: coolify_enabled | default(false) | bool
+
+    - name: Adresse des Coolify-Containers
+      ansible.builtin.command: >-
+        docker container inspect coolify
+        --format '{{ "{{" }}range .NetworkSettings.Networks{{ "}}" }}{{ "{{" }}.IPAddress{{ "}}" }} {{ "{{" }}end{{ "}}" }}'
+      register: _coolify_ip
+      changed_when: false
+      failed_when: false
+      when: coolify_enabled | default(false) | bool
+
+    - name: root-Login aus dem Coolify-Container
+      ansible.builtin.command: /usr/sbin/sshd -T -C user=root,host=coolify,addr={{ _coolify_ip.stdout.split()[0] }}
+      register: _sshd_root_coolify
+      changed_when: false
+      when:
+        - coolify_enabled | default(false) | bool
+        - _coolify_ip.rc == 0
+        - _coolify_ip.stdout | trim | length > 0
+
+    - name: root nur für Coolify und nur per Schlüssel
+      ansible.builtin.assert:
+        that:
+          - "'permitrootlogin no' in (_sshd_root_outside.stdout | lower).splitlines()"
+          - >-
+            _sshd_root_coolify is skipped
+            or 'permitrootlogin without-password' in (_sshd_root_coolify.stdout | lower).splitlines()
+            or 'permitrootlogin prohibit-password' in (_sshd_root_coolify.stdout | lower).splitlines()
+        fail_msg: >-
+          root darf sich von außen anmelden, oder Coolify darf es aus seinem
+          Container nicht. 00-hardening.conf und sshd -T -C prüfen.
+        success_msg: "root: von außen verboten, aus dem Coolify-Container nur per Schlüssel"
+      when: coolify_enabled | default(false) | bool
+
+    - name: Hinweis Coolify-Container
+      ansible.builtin.debug:
+        msg: "WARN coolify_enabled, aber kein Container 'coolify' gefunden. Ist Coolify installiert?"
+      when:
+        - coolify_enabled | default(false) | bool
+        - _sshd_root_coolify is skipped
 
     # sudo -l -U zeigt die wirksamen Regeln aus allen sudoers-Dateien, auch
     # aus solchen, die Ansible nicht verwaltet (z. B. cloud-init).
@@ -97,6 +148,10 @@
       when:
         - item.split(' ')[0] | int > 0
         - item.split(' ', 1)[1] != '/home/' ~ admin_user ~ '/.ssh/authorized_keys'
+        # Coolifys eigener Schlüssel; wo root sich anmelden darf, prüft oben
+        # "root nur für Coolify und nur per Schlüssel".
+        - not (coolify_enabled | default(false) | bool
+               and item.split(' ', 1)[1] == '/root/.ssh/authorized_keys')
         - not (breakglass_enabled | default(false) | bool
                and item.split(' ', 1)[1] == '/home/' ~ (breakglass_user | default('emergency')) ~ '/.ssh/authorized_keys')
 
@@ -197,7 +252,7 @@
       ansible.builtin.assert:
         that:
           - _bg.stat.exists and _bg.stat.size > 0
-          - (_sshd.stdout_lines | select('match', '^allowusers .*\\b' ~ (breakglass_user | default('emergency')) ~ '\\b') | list | length) > 0
+          - ((_sshd.stdout | lower).splitlines() | select('match', '^allowusers .*\\b' ~ (breakglass_user | default('emergency')) ~ '\\b') | list | length) > 0
         fail_msg: "Notfall-User fehlt, hat keinen Schlüssel oder steht nicht in AllowUsers."
         success_msg: "Notfall-User eingerichtet"
       when: breakglass_enabled | default(false) | bool
