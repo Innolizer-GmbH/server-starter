@@ -211,6 +211,15 @@
         success_msg: "Backup jünger als {{ backup_max_age_hours | default(26) }} h"
       when: backup_enabled | default(false) | bool
 
+    # Der Timer aus dem Ubuntu-Paket würde ein zweites Backup ohne Dumps und
+    # ohne Meldung starten (roles/backup/tasks/main.yml).
+    - name: Kein zweiter borgmatic-Timer  # noqa: command-instead-of-module
+      ansible.builtin.command: systemctl is-active borgmatic.timer
+      register: _borgmatic_timer
+      changed_when: false
+      failed_when: _borgmatic_timer.stdout == 'active'
+      when: backup_enabled | default(false) | bool
+
     - name: Letzter Restore-Test
       ansible.builtin.command: tail -n 1 /var/log/restore-tests.log
       register: _restore
