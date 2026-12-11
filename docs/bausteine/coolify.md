@@ -13,6 +13,7 @@ Voraussetzung: Grundabsicherung mit `docker_enabled: true`.
 | Bereich | Ohne Coolify | Mit `coolify_enabled: true` |
 |---|---|---|
 | root per SSH | nie | nur aus Coolifys Docker-Netz `coolify`, nur per Schlüssel |
+| `/root/.ssh/authorized_keys` | wird geleert (`admin_purge_root_keys`) | bleibt stehen (Coolifys Schlüssel), Audit warnt ab zwei Schlüsseln |
 | Öffentliche Container-Ports | `docker_firewall_public_ports` | zusätzlich Host-Port 80/tcp, 443/tcp, 443/udp (Coolify-Proxy) |
 | Coolify-Dashboard (8000), Terminal (6001, 6002) | - | zu, nur aus `trusted_networks` erreichbar |
 | Audit | root von außen verboten | zusätzlich: root aus dem Coolify-Container nur per Schlüssel |
@@ -31,8 +32,9 @@ Inventar setzen, so eng wie möglich. Das Audit meldet, wenn die Freigabe
 weiter reicht als das Netz `coolify`.
 
 Schutz vor Aussperren: Ist Coolify installiert (`/data/coolify/source`
-existiert) und `coolify_enabled` nicht gesetzt, bricht `ssh_hardening` ab,
-statt Coolify still den root-Zugang zu nehmen. `site.yml` bricht ab, wenn
+existiert) und `coolify_enabled` nicht gesetzt, bricht `site.yml` vor der
+ersten Rolle ab. Sonst würde `admin_user` Coolifys Schlüssel löschen und
+`ssh_hardening` root abweisen. `site.yml` bricht ab, wenn
 `coolify_enabled` ohne `docker_enabled` oder ohne `docker_firewall_enabled`
 gesetzt ist: Ohne Docker-Firewall wären Dashboard und Terminal an UFW vorbei
 öffentlich.

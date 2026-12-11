@@ -91,6 +91,7 @@
   when:
     - admin_purge_root_keys | bool
     - ansible_user != 'root'
+    - not (coolify_enabled | default(false) | bool)
 
 - name: authorized_keys von root leeren
   ansible.builtin.copy:
@@ -102,6 +103,7 @@
   when:
     - admin_purge_root_keys | bool
     - ansible_user != 'root'
+    - not (coolify_enabled | default(false) | bool)
 
 # Provider-User wie "ubuntu" oder "debian" haben oft eigene Schlüssel und
 # passwortloses sudo. Erst entfernen, wenn der Login als admin_user geklappt hat.

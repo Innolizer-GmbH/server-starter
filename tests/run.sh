@@ -138,11 +138,15 @@ if ansible-playbook playbooks/site.yml --tags ssh >"$WORK/coolify-abort.log" 2>&
 fi
 grep -q "coolify_enabled ist nicht gesetzt" "$WORK/coolify-abort.log" \
   || fail "Abbruch ohne die erwartete Meldung zu Coolify"
-echo "Abbruch, statt Coolify den root-Zugang zu nehmen"
+ops_sudo "grep -q root@coolify /root/.ssh/authorized_keys" \
+  || fail "Coolifys Schlüssel wurde vor dem Abbruch gelöscht"
+echo "Abbruch vor jeder Änderung, Coolifys Schlüssel ist noch da"
 
 step "Coolify-Modus: root nur aus dem Docker-Netz coolify"
 ansible-playbook playbooks/site.yml --tags ssh,docker_firewall -e '{"coolify_enabled": true}'
 assert_idempotent --tags ssh,docker_firewall -e '{"coolify_enabled": true}'
+ops_sudo "grep -q root@coolify /root/.ssh/authorized_keys" \
+  || fail "site.yml hat Coolifys Schlüssel aus /root/.ssh/authorized_keys gelöscht"
 GW="$(ssh_as ops "$WORK/key" "docker network inspect coolify --format '{{range .IPAM.Config}}{{.Gateway}}{{end}}'")"
 ssh_as ops "$WORK/key" "docker run --rm --network coolify -v /tmp/coolify:/k:ro alpine:3 sh -c \
   'apk add -q openssh-client >/dev/null && cp /k /tmp/k && chmod 600 /tmp/k \

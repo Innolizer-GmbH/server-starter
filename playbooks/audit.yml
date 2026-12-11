@@ -177,10 +177,11 @@
       when:
         - item.split(' ')[0] | int > 0
         - item.split(' ', 1)[1] != '/home/' ~ admin_user ~ '/.ssh/authorized_keys'
-        # Coolifys eigener Schlüssel; wo root sich anmelden darf, prüft oben
-        # "root nur für Coolify und nur per Schlüssel".
+        # Coolify braucht genau einen Schlüssel für root; wo root sich
+        # anmelden darf, prüft oben "root nur für Coolify und nur per Schlüssel".
         - not (coolify_enabled | default(false) | bool
-               and item.split(' ', 1)[1] == '/root/.ssh/authorized_keys')
+               and item.split(' ', 1)[1] == '/root/.ssh/authorized_keys'
+               and item.split(' ')[0] | int == 1)
         - not (breakglass_enabled | default(false) | bool
                and item.split(' ', 1)[1] == '/home/' ~ (breakglass_user | default('emergency')) ~ '/.ssh/authorized_keys')
 

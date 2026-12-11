@@ -23,6 +23,8 @@ admin_password_min_length: 16
 # authorized_keys von root leeren. root darf sich per SSH ohnehin nicht
 # anmelden (ssh_hardening); so bleibt auch kein vergessener Provider-Schlüssel
 # liegen. Zugang im Notfall über die Konsole des Providers.
+# Mit coolify_enabled bleibt die Datei unberührt: Darin liegt Coolifys
+# Schlüssel, und root darf sich nur aus Coolifys Docker-Netz anmelden.
 admin_purge_root_keys: true
 
 # User, die entfernt werden sollen, z. B. der vom Provider angelegte
