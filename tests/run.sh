@@ -153,7 +153,12 @@ if "${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/coolify" root@127.0.0.1 true 2>/d
 fi
 ssh_as ops "$WORK/key" 'test ! -e /etc/ssh/sshd_config.d/00-coolify.conf' \
   || fail "fremdes 00-coolify.conf ist noch da"
+# Die Proxy-Freigabe gilt für den Host-Port 80, nicht für Port 80 im
+# Container: fwtest-web ("8080:80" aus dem Schritt Docker-Firewall) bleibt zu.
+if docker run --rm alpine:3 wget -qO- -T 5 "http://$SERVER_IP:8080" >/dev/null 2>&1; then
+  fail "Container-Port 80 hinter Host-Port 8080 ist mit Coolify-Freigabe erreichbar"
+fi
 ansible-playbook playbooks/audit.yml -e '{"coolify_enabled": true}'
-echo "root aus dem Coolify-Netz per Schlüssel, von außen abgewiesen, Audit grün"
+echo "root aus dem Coolify-Netz per Schlüssel, von außen abgewiesen, App-Port zu, Audit grün"
 
 step "Alles grün"

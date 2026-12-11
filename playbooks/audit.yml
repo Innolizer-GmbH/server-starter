@@ -104,6 +104,35 @@
         success_msg: "root: von außen verboten, aus dem Coolify-Container nur per Schlüssel"
       when: coolify_enabled | default(false) | bool
 
+    # Die root-Freigabe darf nicht weiter reichen als das Docker-Netz
+    # "coolify" (sonst kämen auch Apps aus anderen Netzen in Frage).
+    # Übersprungen, wenn ssh_coolify_root_sources bewusst gesetzt ist.
+    - name: Netze des Docker-Netzes coolify
+      ansible.builtin.command: >-
+        docker network inspect coolify
+        --format '{{ "{{" }}range .IPAM.Config{{ "}}" }}{{ "{{" }}.Subnet{{ "}}" }} {{ "{{" }}end{{ "}}" }}'
+      register: _coolify_subnets
+      changed_when: false
+      failed_when: false
+      when: coolify_enabled | default(false) | bool
+
+    - name: root-Freigabe nur für das Coolify-Netz
+      ansible.builtin.assert:
+        that: _root_allowed | difference((_coolify_subnets.stdout | lower).split()) | length == 0
+        fail_msg: >-
+          AllowUsers erlaubt root aus {{ _root_allowed | join(', ') }}, das Netz
+          "coolify" ist aber {{ _coolify_subnets.stdout | trim }}. site.yml --tags ssh ausführen.
+        success_msg: "root-Freigabe deckt nur das Coolify-Netz ab"
+      vars:
+        _root_allowed: >-
+          {{ ((_sshd.stdout | lower).splitlines() | select('match', '^allowusers ')
+              | map('regex_replace', '^allowusers ', '') | join(' ')).split()
+             | select('match', '^root@') | map('regex_replace', '^root@', '') | list }}
+      when:
+        - coolify_enabled | default(false) | bool
+        - (ssh_coolify_root_sources | default([])) | length == 0
+        - _coolify_subnets.rc == 0
+
     - name: Hinweis Coolify-Container
       ansible.builtin.debug:
         msg: "WARN coolify_enabled, aber kein Container 'coolify' gefunden. Ist Coolify installiert?"

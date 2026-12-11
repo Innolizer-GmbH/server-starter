@@ -19,10 +19,10 @@ ssh_lockout_ok_users: []
 
 # Nur mit coolify_enabled: Netze, aus denen root sich per Schlüssel anmelden
 # darf. Leer = automatisch: die Netze des Docker-Netzes "coolify" auf dem
-# Server, solange Coolify noch nicht installiert ist ersatzweise
-# docker_address_pools (dort legt Docker das Netz später an). Nach der
-# Installation von Coolify site.yml --tags ssh erneut laufen lassen, dann
-# gilt nur noch das echte Netz. Nur setzen, wenn die Erkennung nicht passt.
+# Server. Gibt es das Netz noch nicht, bleibt root verboten; nach der
+# Installation von Coolify site.yml --tags ssh erneut laufen lassen. Bewusst
+# kein Ersatz wie docker_address_pools: Darin lägen auch alle App-Netze.
+# Nur setzen, wenn die Erkennung nicht passt, und dann so eng wie möglich.
 ssh_coolify_root_sources: []
 
 # Port-Weiterleitung über SSH (ssh -L / -R). Aus ist sicherer; einschalten,

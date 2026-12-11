@@ -75,8 +75,20 @@
       {{ ssh_coolify_root_sources if ssh_coolify_root_sources | length > 0
          else (_coolify_net.stdout.split()
                if (_coolify_net.rc | default(1)) == 0 and (_coolify_net.stdout | default('') | trim | length > 0)
-               else (docker_address_pools | default([{'base': '172.20.0.0/14'}]) | map(attribute='base') | list)) }}
+               else []) }}
   when: coolify_enabled | default(false) | bool
+
+# Kein Ersatz-Netz: Der ganze Docker-Adressbereich enthielte auch die Netze
+# aller Apps. Ohne Netz "coolify" gibt es daher keine root-Freigabe.
+- name: Hinweis Coolify-Netz fehlt
+  ansible.builtin.debug:
+    msg: >-
+      Docker-Netz "coolify" nicht gefunden, root bleibt vorerst verboten.
+      Nach der Installation von Coolify site.yml --tags ssh erneut ausführen
+      (docs/bausteine/coolify.md).
+  when:
+    - coolify_enabled | default(false) | bool
+    - _ssh_root_sources | length == 0
 
 # Unser 00-hardening.conf enthält die Freigabe für Coolify selbst. Ein
 # fremdes 00-coolify.conf (z. B. aus einem Einrichtungsskript) käme

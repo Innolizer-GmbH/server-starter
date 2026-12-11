@@ -26,10 +26,16 @@ docker_firewall_public_ports: []
 # Dashboard (Port 8080 im Container, 8000 auf dem Host) und das Terminal
 # (6001, 6002) stehen bewusst nicht hier: Sie bleiben zu und sind nur aus
 # trusted_networks erreichbar (docs/bausteine/coolify.md).
+#
+# origin: true prüft anders als oben den ursprünglichen Ziel-Port VOR Dockers
+# Umleitung (conntrack --ctorigdstport; Docker-Doku "Docker with iptables",
+# Abschnitt "Match the original IP and ports for requests",
+# https://docs.docker.com/engine/network/firewall-iptables/). So ist nur der
+# Proxy mit "80:80" offen, nicht jede App, die "8081:80" veröffentlicht.
 docker_firewall_coolify_ports:
-  - { port: 80, proto: tcp }
-  - { port: 443, proto: tcp }
-  - { port: 443, proto: udp }
+  - { port: 80, proto: tcp, origin: true }
+  - { port: 443, proto: tcp, origin: true }
+  - { port: 443, proto: udp, origin: true }
 
 # Verkehr aus Containern erkennt das Skript an der Schnittstelle (docker0,
 # br-*), nicht am Absender. Deshalb gibt es keine Liste interner Netze.

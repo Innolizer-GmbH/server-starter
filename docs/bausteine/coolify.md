@@ -13,7 +13,7 @@ Voraussetzung: Grundabsicherung mit `docker_enabled: true`.
 | Bereich | Ohne Coolify | Mit `coolify_enabled: true` |
 |---|---|---|
 | root per SSH | nie | nur aus Coolifys Docker-Netz `coolify`, nur per Schlüssel |
-| Öffentliche Container-Ports | `docker_firewall_public_ports` | zusätzlich 80/tcp, 443/tcp, 443/udp (Coolify-Proxy) |
+| Öffentliche Container-Ports | `docker_firewall_public_ports` | zusätzlich Host-Port 80/tcp, 443/tcp, 443/udp (Coolify-Proxy) |
 | Coolify-Dashboard (8000), Terminal (6001, 6002) | - | zu, nur aus `trusted_networks` erreichbar |
 | Audit | root von außen verboten | zusätzlich: root aus dem Coolify-Container nur per Schlüssel |
 
@@ -24,9 +24,11 @@ Netze des Docker-Netzes `coolify`, und zwar doppelt: `root@<netz>` in
 `Match Address`-Block. Von jeder anderen Adresse bleibt root verboten.
 
 Die Netze liest die Rolle auf dem Server aus (`docker network inspect
-coolify`). Gibt es das Netz noch nicht, gilt ersatzweise
-`docker_address_pools`, aus dem Docker es später anlegt. Nur wenn die
-Erkennung nicht passt: `ssh_coolify_root_sources` im Inventar setzen.
+coolify`). Gibt es das Netz noch nicht, bleibt root verboten. Bewusst kein
+Ersatz wie der ganze Docker-Adressbereich: Darin lägen auch die Netze aller
+Apps. Nur wenn die Erkennung nicht passt: `ssh_coolify_root_sources` im
+Inventar setzen, so eng wie möglich. Das Audit meldet, wenn die Freigabe
+weiter reicht als das Netz `coolify`.
 
 Schutz vor Aussperren: Ist Coolify installiert (`/data/coolify/source`
 existiert) und `coolify_enabled` nicht gesetzt, bricht `ssh_hardening` ab,
@@ -47,14 +49,14 @@ gesetzt ist: Ohne Docker-Firewall wären Dashboard und Terminal an UFW vorbei
    ```
 2. `bootstrap.yml`, dann `site.yml` wie in `docs/02-erster-server.md`.
    Docker kommt damit aus dem offiziellen Repository, mit Log-Begrenzung
-   und dem Adressbereich aus `docker_address_pools`.
+   und dem Adressbereich aus `docker_address_pools`. root bleibt noch
+   verboten, weil es das Netz `coolify` noch nicht gibt.
 3. Coolify nach der offiziellen Anleitung installieren
    (https://coolify.io/docs/start-with-self-hosted). Das Skript
    installiert Docker nur, wenn es fehlt, und lässt einen schon gesetzten
    Adressbereich in `/etc/docker/daemon.json` stehen.
-4. `ansible-playbook playbooks/site.yml -l <server> --tags ssh` erneut. Ab
-   jetzt gilt der root-Login nur noch für das echte Netz `coolify` statt für
-   den ganzen Adressbereich.
+4. `ansible-playbook playbooks/site.yml -l <server> --tags ssh` erneut. Jetzt
+   gibt es das Netz `coolify`, und root darf sich genau von dort anmelden.
 5. In Coolify den Server "localhost" validieren. Schlägt das fehl:
    `sshd -T -C user=root,host=coolify,addr=<IP des Containers coolify>` muss
    `permitrootlogin without-password` (oder `prohibit-password`) zeigen.
@@ -95,9 +97,10 @@ Darin sollten nur Coolify-eigene Container und der Proxy stehen.
 
 ### Ports von Apps
 Apps veröffentlichen keine Ports (`ports:`), sondern laufen über den
-Coolify-Proxy. Achtung: `docker_firewall` erkennt öffentliche Ports am Port
-**im Container**. Mit Coolify sind 80 und 443 im Container freigegeben, also
-wäre auch eine App mit `ports: "8081:80"` von außen erreichbar.
+Coolify-Proxy. Die Freigabe für den Proxy prüft den Port auf dem Host
+(`origin: true` in `docker_firewall_coolify_ports`), nicht den im Container:
+Eine App mit `ports: "8081:80"` bleibt zu. Anders bei
+`docker_firewall_public_ports`: Dort zählt der Port im Container.
 
 ### Updates von Coolify
 Coolify aktualisiert sich standardmäßig selbst und holt dabei neue Images.
