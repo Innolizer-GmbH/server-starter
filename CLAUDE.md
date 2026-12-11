@@ -35,11 +35,16 @@ Server kosten. Deshalb:
   vollständige Schlüssel geprüft, `ssh_allow_users` muss `ansible_user`
   enthalten, SSH wird in UFW freigegeben, bevor UFW mit "deny" startet,
   `ssh_hardening` bricht ab, wenn ein User mit Schlüssel nicht in
-  `ssh_allow_users` steht, und `firewall` bricht ab, wenn beim ersten
+  `ssh_allow_users` steht oder Coolify installiert ist, aber
+  `coolify_enabled` fehlt, und `firewall` bricht ab, wenn beim ersten
   Einschalten ein öffentlich lauschender Dienst abgeschnitten würde.
 - Bricht eine dieser Prüfungen ab, ist das eine offene Entscheidung für die
   Person, kein Fehler, den du umgehst. Nie `ssh_lockout_ok_users` oder
   `firewall_close_ok_ports` setzen, ohne dass die Person es ausdrücklich will.
+- Einzige Ausnahme vom root-Verbot: `coolify_enabled` erlaubt root per
+  Schlüssel aus Coolifys Docker-Netz. Nie `root` in `ssh_allow_users_extra`
+  eintragen und nie `PermitRootLogin` anders lockern
+  (`docs/bausteine/coolify.md`).
 - Nie einen Schlüssel direkt auf dem Server in `authorized_keys` eintragen.
   Schlüssel gehören in `admin_ssh_keys` im Inventar; die Rolle überschreibt
   die Datei bei jedem Lauf.

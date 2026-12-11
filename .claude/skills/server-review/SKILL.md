@@ -60,6 +60,11 @@ Kategorie:
 Ordne zusätzlich ein, was der Bericht nicht automatisch erkennt:
 - Laufen Dienste ohne Docker direkt auf dem Host (nginx, Datenbank)? Wer
   betreibt sie, gibt es dafür Konfiguration, die gesichert werden muss?
+- Läuft Coolify (`/data/coolify`, Container `coolify`, ein
+  `00-coolify.conf` unter `/etc/ssh/sshd_config.d/`)? Dann braucht der Server
+  `coolify_enabled: true`, sonst bricht `ssh_hardening` ab. Apps im Netz
+  `coolify` und das Backup von `/data/coolify` gehören in den Plan
+  (`docs/bausteine/coolify.md`).
 - Gibt es Compose-Projekte ohne Ansible? Sie werden nicht automatisch
   übernommen; ob sie nach `/opt/stacks` und unter `compose@` kommen, ist ein
   eigener Baustein (`docs/bausteine/dienst.md`).
@@ -91,7 +96,11 @@ Lege einen Plan vor: welche Rollen in welcher Reihenfolge, was jede auf
 diesem Server ändert, was davon Dienste unterbricht, und welches
 Wartungsfenster es braucht. Empfohlene Reihenfolge, jeweils mit `--tags`:
 
-1. `updates`, `sysctl` - ändern nichts am Zugang
+1. `updates`, `sysctl` - ändern nichts am Zugang. Achtung: `updates`
+   schaltet den automatischen Neustart um 03:30 ein (nur wenn ein Update
+   ihn verlangt). Vorher klären, ob die Dienste danach von selbst starten
+   und ob der Server nachts neu starten darf; sonst
+   `unattended_upgrades_automatic_reboot: false` ins Inventar.
 2. `admin_user`, `breakglass` - neuer Zugang, Login-Test
 3. `ssh` - erst wenn der neue Zugang nachweislich geht
 4. `fail2ban`

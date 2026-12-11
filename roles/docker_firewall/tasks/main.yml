@@ -4,13 +4,20 @@
 # Deshalb Eingaben hier prüfen, bevor sie auf dem Server landen. Regex statt
 # ansible.utils.ipaddr, weil der Filter die Python-Bibliothek netaddr auf dem
 # eigenen Rechner bräuchte.
+- name: Öffentliche Container-Ports zusammenstellen
+  ansible.builtin.set_fact:
+    _docker_fw_public_ports: >-
+      {{ (docker_firewall_public_ports
+          + (docker_firewall_coolify_ports if coolify_enabled | default(false) | bool else []))
+         | unique }}
+
 - name: Netze und Ports für DOCKER-USER prüfen
   ansible.builtin.assert:
     that:
       - docker_firewall_trusted_sources
         | reject('match', _cidr_v4) | reject('match', _cidr_v6) | list | length == 0
-      - docker_firewall_public_ports | rejectattr('port', 'integer') | list | length == 0
-      - docker_firewall_public_ports | map(attribute='proto', default='tcp')
+      - _docker_fw_public_ports | rejectattr('port', 'integer') | list | length == 0
+      - _docker_fw_public_ports | map(attribute='proto', default='tcp')
         | reject('in', ['tcp', 'udp']) | list | length == 0
     fail_msg: >-
       Ungültiger Eintrag in docker_firewall_trusted_sources (= trusted_networks) oder

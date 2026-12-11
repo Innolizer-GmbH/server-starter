@@ -103,6 +103,24 @@
     state: started
     daemon_reload: true
 
+# Das Ubuntu-Paket borgmatic bringt einen eigenen borgmatic.timer mit, der
+# zusätzlich zu backup.timer läuft: zwei Backups pro Nacht, die um die Sperre
+# des Repositorys konkurrieren, und eines davon ohne Dumps und ohne Meldung.
+# Maskiert statt nur abgeschaltet, damit ein Paket-Update ihn nicht wieder
+# einschaltet.
+- name: Mitgelieferten borgmatic.timer finden
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/borgmatic.timer
+  register: _borgmatic_pkg_timer
+
+- name: Mitgelieferten borgmatic.timer abschalten
+  ansible.builtin.systemd:
+    name: borgmatic.timer
+    enabled: false
+    masked: true
+    state: stopped
+  when: _borgmatic_pkg_timer.stat.exists
+
 - name: Restore-Test-Protokoll anlegen
   ansible.builtin.file:
     path: /var/log/restore-tests.log

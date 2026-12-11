@@ -41,6 +41,39 @@
         quiet: true
       tags: always
 
+    # Vor allen Rollen: admin_user würde sonst Coolifys Schlüssel aus
+    # /root/.ssh/authorized_keys löschen, bevor ssh_hardening abbricht.
+    - name: Coolify installiert?
+      ansible.builtin.stat:
+        path: /data/coolify/source
+      register: _coolify_dir_pre
+      tags: always
+
+    - name: Coolify nicht unbemerkt aussperren
+      ansible.builtin.assert:
+        that: (coolify_enabled | default(false) | bool) or not _coolify_dir_pre.stat.exists
+        fail_msg: >-
+          Auf dem Server ist Coolify installiert (/data/coolify/source), aber
+          coolify_enabled ist nicht gesetzt. site.yml würde Coolifys Schlüssel
+          löschen und ihm den root-Zugang per SSH nehmen. coolify_enabled: true
+          ins Inventar (docs/bausteine/coolify.md).
+        quiet: true
+      tags: always
+
+    # Ohne docker_firewall wären Coolifys Dashboard (8000) und Terminal
+    # (6001, 6002) an UFW vorbei öffentlich erreichbar.
+    - name: Coolify braucht Docker und die Docker-Firewall
+      ansible.builtin.assert:
+        that:
+          - docker_enabled | bool
+          - docker_firewall_enabled | default(true) | bool
+        fail_msg: >-
+          coolify_enabled verlangt docker_enabled: true und
+          docker_firewall_enabled: true (docs/bausteine/coolify.md).
+        quiet: true
+      when: coolify_enabled | default(false) | bool
+      tags: always
+
   roles:
     - role: admin_user
       tags: [admin_user, ssh]

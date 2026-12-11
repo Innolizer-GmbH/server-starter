@@ -7,11 +7,16 @@ unattended_upgrades_origins:
   - "${distro_id}ESMApps:${distro_codename}-apps-security"
   - "${distro_id}ESM:${distro_codename}-infra-security"
 
-# Kernel- und libc-Updates wirken erst nach einem Neustart. Ohne automatischen
-# Neustart musst du selbst neu starten (playbooks/update.yml macht das
-# kontrolliert). Mit true startet der Server zur angegebenen Uhrzeit neu,
-# wenn ein Update es verlangt. Bei mehreren Servern die Zeiten staffeln.
-unattended_upgrades_automatic_reboot: false
+# Kernel-, libc- und systemd-Updates wirken erst nach einem Neustart. Bis
+# dahin läuft die alte, verwundbare Version weiter. Deshalb startet der Server
+# standardmäßig zur angegebenen Uhrzeit neu, aber nur, wenn ein Update es
+# verlangt (/var/run/reboot-required). Die Uhrzeit liegt nach dem
+# Installationsfenster (ab 02:00, siehe unten) und nach dem Backup (00:30).
+# Dienste müssen danach von selbst starten (Compose-Stacks über
+# compose@.service oder restart-Policy). Bei mehreren Servern die Zeiten
+# staffeln. Mit false startest du selbst neu (playbooks/update.yml macht das
+# kontrolliert, audit.yml meldet einen ausstehenden Neustart).
+unattended_upgrades_automatic_reboot: true
 unattended_upgrades_automatic_reboot_time: "03:30"
 
 unattended_upgrades_remove_unused_deps: true

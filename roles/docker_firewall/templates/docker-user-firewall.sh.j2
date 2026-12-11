@@ -42,9 +42,14 @@ apply() {
     add_src "$ipt" "$n"
   done
 
-  # 4. Bewusst öffentliche Ports (Port im Container)
-{% for p in docker_firewall_public_ports %}
+  # 4. Bewusst öffentliche Ports: Port im Container, bei origin der
+  #    ursprüngliche Ziel-Port auf dem Host (vor Dockers Umleitung)
+{% for p in _docker_fw_public_ports %}
+{% if p.origin | default(false) | bool %}
+  "$ipt" -A DOCKER-USER -p {{ p.proto | default('tcp') }} -m conntrack --ctstate NEW --ctorigdstport {{ p.port }} -j RETURN
+{% else %}
   "$ipt" -A DOCKER-USER -p {{ p.proto | default('tcp') }} --dport {{ p.port }} -m conntrack --ctstate NEW -j RETURN
+{% endif %}
 {% endfor %}
 
   # 5. Alles andere: protokollieren und (im Enforce-Modus) verwerfen

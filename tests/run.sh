@@ -123,4 +123,46 @@ echo "Container erreichen das Internet, nicht freigegebener Port ist von außen 
 step "Restore-Test"
 ansible-playbook playbooks/restore-test.yml
 
+step "Coolify-Modus: Abbruch ohne coolify_enabled"
+# Simuliert eine Coolify-Installation: Verzeichnis, Docker-Netz "coolify",
+# Coolifys Schlüssel für root. Coolify selbst wird nicht installiert.
+ssh-keygen -q -t ed25519 -N '' -C root@coolify -f "$WORK/coolify"
+ssh_as ops "$WORK/key" 'cat > /tmp/coolify.pub' <"$WORK/coolify.pub"
+ssh_as ops "$WORK/key" 'umask 077; cat > /tmp/coolify' <"$WORK/coolify"
+ops_sudo "sh -c 'install -d -m 700 /data/coolify/source /root/.ssh && cat /tmp/coolify.pub >> /root/.ssh/authorized_keys'"
+# Fremdes Drop-in, wie es ein Einrichtungsskript anlegt; coolify_enabled ersetzt es
+ops_sudo "sh -c 'echo PermitRootLogin prohibit-password > /etc/ssh/sshd_config.d/00-coolify.conf'"
+ssh_as ops "$WORK/key" 'docker network create coolify >/dev/null'
+if ansible-playbook playbooks/site.yml --tags ssh >"$WORK/coolify-abort.log" 2>&1; then
+  fail "ssh_hardening läuft durch, obwohl Coolify installiert und coolify_enabled nicht gesetzt ist"
+fi
+grep -q "coolify_enabled ist nicht gesetzt" "$WORK/coolify-abort.log" \
+  || fail "Abbruch ohne die erwartete Meldung zu Coolify"
+ops_sudo "grep -q root@coolify /root/.ssh/authorized_keys" \
+  || fail "Coolifys Schlüssel wurde vor dem Abbruch gelöscht"
+echo "Abbruch vor jeder Änderung, Coolifys Schlüssel ist noch da"
+
+step "Coolify-Modus: root nur aus dem Docker-Netz coolify"
+ansible-playbook playbooks/site.yml --tags ssh,docker_firewall -e '{"coolify_enabled": true}'
+assert_idempotent --tags ssh,docker_firewall -e '{"coolify_enabled": true}'
+ops_sudo "grep -q root@coolify /root/.ssh/authorized_keys" \
+  || fail "site.yml hat Coolifys Schlüssel aus /root/.ssh/authorized_keys gelöscht"
+GW="$(ssh_as ops "$WORK/key" "docker network inspect coolify --format '{{range .IPAM.Config}}{{.Gateway}}{{end}}'")"
+ssh_as ops "$WORK/key" "docker run --rm --network coolify -v /tmp/coolify:/k:ro alpine:3 sh -c \
+  'apk add -q openssh-client >/dev/null && cp /k /tmp/k && chmod 600 /tmp/k \
+   && ssh -i /tmp/k -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10 root@$GW true'" \
+  || fail "root-Login aus dem Docker-Netz coolify geht nicht"
+if "${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/coolify" root@127.0.0.1 true 2>/dev/null; then
+  fail "root-Login mit Coolifys Schlüssel geht auch von außen"
+fi
+ssh_as ops "$WORK/key" 'test ! -e /etc/ssh/sshd_config.d/00-coolify.conf' \
+  || fail "fremdes 00-coolify.conf ist noch da"
+# Die Proxy-Freigabe gilt für den Host-Port 80, nicht für Port 80 im
+# Container: fwtest-web ("8080:80" aus dem Schritt Docker-Firewall) bleibt zu.
+if docker run --rm alpine:3 wget -qO- -T 5 "http://$SERVER_IP:8080" >/dev/null 2>&1; then
+  fail "Container-Port 80 hinter Host-Port 8080 ist mit Coolify-Freigabe erreichbar"
+fi
+ansible-playbook playbooks/audit.yml -e '{"coolify_enabled": true}'
+echo "root aus dem Coolify-Netz per Schlüssel, von außen abgewiesen, App-Port zu, Audit grün"
+
 step "Alles grün"

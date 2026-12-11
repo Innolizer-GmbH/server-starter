@@ -75,6 +75,9 @@ erledigt hat (wer keine Webdienste hat, braucht keine Domain-Fragen).
 ### Runde 3: Dienste und Web
 Nur wenn Dienste geplant sind.
 - Welche Dienste sollen laufen? Als Docker-Container?
+- Kommt eine Plattform wie Coolify zum Einsatz (z. B. für Digitalmacher OS)?
+  Dann Coolify statt eigener Traefik-Rolle und `coolify_enabled: true`.
+  -> `docs/bausteine/coolify.md`
 - Sollen sie aus dem Internet erreichbar sein, mit eigener Domain?
   Welche Domain, wo liegt das DNS (Anbieter)?
 - Ein Zertifikat pro Subdomain reicht, oder Wildcard (`*.example.com`)?
@@ -87,8 +90,10 @@ Nur wenn Dienste geplant sind.
   Webdienste öffentlich sind; fail2ban für einzelne, ruhige Server.
   -> `docs/bausteine/crowdsec.md`
 - SSH nur aus bestimmten Ländern? -> `docs/bausteine/zugang.md`
-- Automatische Neustarts nach Kernel-Updates erlaubt? Wenn ja, in welchem
-  Zeitfenster? Bei mehreren Servern gestaffelt.
+- Automatische Neustarts nach Kernel-Updates sind Standard (03:30, nur wenn
+  ein Update es verlangt). Passt das Zeitfenster? Gibt es einen Grund, der
+  dagegen spricht? Dann `unattended_upgrades_automatic_reboot: false` mit
+  Begründung in `docs/umgebung.md`. Bei mehreren Servern gestaffelt.
 
 ### Runde 5: Betrieb
 - **Backup ist nicht optional**, sobald Dienste oder Daten auf dem Server
@@ -131,7 +136,8 @@ Leite aus `docs/umgebung.md` die Bausteine ab, in dieser Reihenfolge:
 3. **Zugang** - Notfall-User, VPN, Geofence (`docs/bausteine/zugang.md`).
 4. **Backup** mit Restore-Test (`docs/bausteine/backup.md`), vor dem ersten
    Dienst mit Daten.
-5. **Traefik mit Zertifikaten** (`docs/bausteine/traefik.md`).
+5. **Traefik mit Zertifikaten** (`docs/bausteine/traefik.md`), oder
+   **Coolify** (`docs/bausteine/coolify.md`), das seinen eigenen Proxy mitbringt.
 6. **CrowdSec** (`docs/bausteine/crowdsec.md`).
 7. **Dienste** einzeln (`docs/bausteine/dienst.md`), jeder mit Eintrag im
    Backup.
