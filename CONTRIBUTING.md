@@ -9,9 +9,9 @@ können.
 1. Eigener Branch, nie direkt auf `main` pushen.
 2. Pull Request mit kurzer Beschreibung: was, warum, wie getestet.
 3. Die CI muss grün sein (Lint, init-vault, Ende-zu-Ende-Tests für frische
-   und bestehende Server). GitHub erzwingt das in diesem Repo nicht
-   technisch; es ist trotzdem die Regel.
-4. Jemand anderes schaut drüber und mergt.
+   und bestehende Server). Ohne grüne CI lässt GitHub den Merge nicht zu.
+4. Gemergt wird nur von der Innolizer GmbH, als Squash-Merge. Wer mergt,
+   schaut sich den Pull Request vorher an.
 
 ## Lokal testen
 
