@@ -206,6 +206,35 @@
       failed_when: _f2b.rc != 0
       when: fail2ban_enabled | default(true) | bool
 
+    # Coolify bannt sich sonst nach der Installation selbst (roles/fail2ban).
+    - name: fail2ban ignoreip
+      ansible.builtin.command: fail2ban-client get sshd ignoreip
+      register: _f2b_ignore
+      changed_when: false
+      when:
+        - fail2ban_enabled | default(true) | bool
+        - coolify_enabled | default(false) | bool
+
+    - name: Coolify von fail2ban ausgenommen und nicht gebannt
+      ansible.builtin.assert:
+        that:
+          - _coolify_nets | reject('in', _f2b_ignore.stdout) | list | length == 0
+          - _coolify_ips | select('in', _f2b.stdout.split()) | list | length == 0
+        fail_msg: >-
+          fail2ban nimmt das Netz coolify ({{ _coolify_nets | join(', ') }}) nicht
+          aus oder hat den Coolify-Container gebannt. site.yml --tags ssh
+          ausführen; Bann aufheben mit fail2ban-client set sshd unbanip <IP>.
+        success_msg: "fail2ban: Netz coolify ausgenommen, Container nicht gebannt"
+      vars:
+        _coolify_nets: >-
+          {{ (ssh_coolify_root_sources | default([])) if (ssh_coolify_root_sources | default([]) | length > 0)
+             else _coolify_subnets.stdout.split() }}
+        _coolify_ips: "{{ (_coolify_ip.stdout | default('')).split() }}"
+      when:
+        - fail2ban_enabled | default(true) | bool
+        - coolify_enabled | default(false) | bool
+        - _coolify_subnets.rc == 0
+
     # --- Updates und Zeit ---------------------------------------------------
     # Das systemd-Modul kann "enabled" nicht nur lesen, ohne es zu setzen.
     - name: Timer für automatische Updates
@@ -251,6 +280,46 @@
       changed_when: false
       when: docker_enabled | default(false) | bool
 
+    # Ob die Docker-Firewall blockt, steht in der DOCKER-USER-Chain auf dem
+    # Server, nicht im Inventar: Im Beobachtungsmodus fehlt die DROP-Regel
+    # (roles/docker_firewall/templates/docker-user-firewall.sh.j2). ip6tables
+    # nur, wenn Docker die Chain dort angelegt hat.
+    - name: DOCKER-USER-Chain lesen
+      ansible.builtin.command: "{{ item }} -S DOCKER-USER"
+      loop: [iptables, ip6tables]
+      register: _docker_user
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: docker_enabled | default(false) | bool
+
+    - name: Docker-Firewall auf dem Server scharf?
+      ansible.builtin.set_fact:
+        _docker_fw_active: >-
+          {{ _v4.rc | default(1) == 0
+             and '--ctstate NEW -j DROP' in _v4.stdout | default('')
+             and (_v6.rc | default(1) != 0 or '--ctstate NEW -j DROP' in _v6.stdout | default('')) }}
+      vars:
+        _v4: "{{ _docker_user.results[0] }}"
+        _v6: "{{ _docker_user.results[1] }}"
+      when: docker_enabled | default(false) | bool
+
+    - name: Docker-Firewall blockt wie im Inventar verlangt
+      ansible.builtin.assert:
+        that: _docker_fw_active
+        fail_msg: >-
+          docker_firewall_log_only ist false, aber in DOCKER-USER (iptables oder
+          ip6tables) fehlt die DROP-Regel. Container-Ports sind an UFW vorbei
+          offen. site.yml --tags docker_firewall ausführen und
+          'journalctl -t docker-fw' prüfen.
+        success_msg: "Docker-Firewall blockt (DROP-Regel in DOCKER-USER)"
+      when:
+        - docker_enabled | default(false) | bool
+        - docker_firewall_enabled | default(true) | bool
+        - not (docker_firewall_log_only | default(true) | bool)
+
+    # Ohne scharfe Docker-Firewall sind diese Ports wirklich offen. Mit ihr
+    # lässt DOCKER-USER nur die freigegebenen durch (roles/docker_firewall).
     - name: Hinweis Docker-Ports
       ansible.builtin.debug:
         msg:
@@ -260,6 +329,22 @@
       when:
         - docker_enabled | default(false) | bool
         - _dports.stdout_lines | length > 0
+        - not (_docker_fw_active | default(false))
+
+    - name: Hinweis Docker-Ports hinter der Docker-Firewall
+      ansible.builtin.debug:
+        msg:
+          - "Diese Container-Ports hören auf allen Adressen, die Docker-Firewall lässt davon nur durch:"
+          - "Port im Container: {{ docker_firewall_public_ports | default([]) | map(attribute='port') | list }}"
+          - >-
+            {{ 'Coolify-Proxy: Port auf dem Host laut docker_firewall_coolify_ports (Standard 80, 443)'
+               if coolify_enabled | default(false) | bool else 'Coolify: aus' }}
+          - "Alle anderen nur aus trusted_networks. Von außen prüfen (nc -zv <ip> <port>)."
+          - "{{ _dports.stdout_lines }}"
+      when:
+        - docker_enabled | default(false) | bool
+        - _dports.stdout_lines | length > 0
+        - _docker_fw_active | default(false)
 
     - name: Hinweis Docker-Firewall nur im Beobachtungsmodus
       ansible.builtin.debug:

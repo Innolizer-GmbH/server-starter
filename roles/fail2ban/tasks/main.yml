@@ -8,6 +8,34 @@
       - python3-systemd
     state: present
 
+# Coolify meldet sich gleich nach seiner Installation per SSH als root an,
+# bevor site.yml --tags ssh root aus seinem Netz erlaubt. Die Fehlversuche
+# reichen für einen Bann des Coolify-Containers. Deshalb dieselben Netze wie
+# beim root-Login (roles/ssh_hardening) nie bannen. Gibt es das Netz noch
+# nicht, bleibt die Liste leer; site.yml --tags ssh trägt sie nach.
+- name: Docker-Netz "coolify" lesen
+  ansible.builtin.command: >-
+    docker network inspect coolify
+    --format '{{ '{{' }}range .IPAM.Config{{ '}}' }}{{ '{{' }}.Subnet{{ '}}' }} {{ '{{' }}end{{ '}}' }}'
+  register: _f2b_coolify_net
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: coolify_enabled | default(false) | bool
+
+- name: Coolify-Netze für ignoreip festlegen
+  ansible.builtin.set_fact:
+    _f2b_coolify_sources: >-
+      {{ [] if not (coolify_enabled | default(false) | bool)
+         else (ssh_coolify_root_sources | default([])) if (ssh_coolify_root_sources | default([]) | length > 0)
+         else (_f2b_coolify_net.stdout.split()
+               if (_f2b_coolify_net.rc | default(1)) == 0
+               else []) }}
+
+# Ein Neustart mit neuem ignoreip hebt auch einen schon bestehenden Bann
+# dieser Adressen auf: fail2ban übernimmt beim Start nur Banns aus seiner
+# Datenbank, die nicht in ignoreip liegen (fail2ban 1.0.2,
+# fail2ban/server/jail.py, restoreCurrentBans).
 - name: fail2ban-Konfiguration
   ansible.builtin.template:
     src: jail.local.j2

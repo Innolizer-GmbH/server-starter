@@ -4,7 +4,7 @@
 bantime  = {{ fail2ban_bantime }}
 findtime = {{ fail2ban_findtime }}
 maxretry = {{ fail2ban_maxretry }}
-ignoreip = 127.0.0.0/8 ::1 {{ (fail2ban_ignoreip + trusted_networks) | join(' ') }}
+ignoreip = 127.0.0.0/8 ::1 {{ (fail2ban_ignoreip + trusted_networks + _f2b_coolify_sources | default([])) | unique | join(' ') }}
 
 [sshd]
 enabled = true

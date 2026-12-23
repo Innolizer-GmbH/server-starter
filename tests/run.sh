@@ -107,6 +107,11 @@ step "Metriken nur lokal"
   || fail "Exporter liefern nicht oder lauschen nicht nur auf 127.0.0.1"
 echo "node-exporter und cadvisor liefern, nur auf 127.0.0.1"
 
+step "Tastaturbelegung der Konsole"
+ssh_as ops "$WORK/key" 'grep -qx "XKBLAYOUT=\"de\"" /etc/default/keyboard && test -s /etc/console-setup/cached_setup_keyboard.sh' \
+  || fail "Tastaturbelegung de nicht gesetzt oder nicht von setupcon übernommen"
+echo "Konsole mit deutscher Belegung"
+
 
 step "Docker-Firewall scharf"
 "${SSH[@]}" -o IdentitiesOnly=yes -i "$WORK/key" ops@127.0.0.1 \
@@ -143,7 +148,17 @@ ops_sudo "grep -q root@coolify /root/.ssh/authorized_keys" \
 echo "Abbruch vor jeder Änderung, Coolifys Schlüssel ist noch da"
 
 step "Coolify-Modus: root nur aus dem Docker-Netz coolify"
+# Wie auf einem echten Server: Coolify hat sich vor --tags ssh schon selbst
+# gebannt. Der Lauf muss das Netz in ignoreip eintragen und den Bann aufheben.
+SUBNET="$(ssh_as ops "$WORK/key" "docker network inspect coolify --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'")"
+BANNED="${SUBNET%.*}.4"
+ops_sudo "fail2ban-client set sshd banip $BANNED" >/dev/null
 ansible-playbook playbooks/site.yml --tags ssh,docker_firewall -e '{"coolify_enabled": true}'
+ops_sudo "fail2ban-client get sshd ignoreip" | grep -qF "$SUBNET" \
+  || fail "fail2ban nimmt das Netz coolify ($SUBNET) nicht aus"
+if ops_sudo "fail2ban-client status sshd" | grep -qF "$BANNED"; then
+  fail "Bann für $BANNED aus dem Netz coolify besteht nach --tags ssh noch"
+fi
 assert_idempotent --tags ssh,docker_firewall -e '{"coolify_enabled": true}'
 ops_sudo "grep -q root@coolify /root/.ssh/authorized_keys" \
   || fail "site.yml hat Coolifys Schlüssel aus /root/.ssh/authorized_keys gelöscht"
@@ -163,6 +178,6 @@ if docker run --rm alpine:3 wget -qO- -T 5 "http://$SERVER_IP:8080" >/dev/null 2
   fail "Container-Port 80 hinter Host-Port 8080 ist mit Coolify-Freigabe erreichbar"
 fi
 ansible-playbook playbooks/audit.yml -e '{"coolify_enabled": true}'
-echo "root aus dem Coolify-Netz per Schlüssel, von außen abgewiesen, App-Port zu, Audit grün"
+echo "root aus dem Coolify-Netz per Schlüssel, von außen abgewiesen, fail2ban nimmt das Netz aus, App-Port zu, Audit grün"
 
 step "Alles grün"
