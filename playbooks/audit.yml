@@ -16,10 +16,6 @@
     # sudo-Passwort des Admin-Users (leer im Modus nopasswd). Als Play-Variable,
     # nicht im Inventar: siehe group_vars/all/main.yml.
     ansible_become_password: "{{ admin_password | default('') }}"
-    # Docker-Firewall blockt wirklich (nicht nur Beobachtungsmodus).
-    _docker_fw_active: >-
-      {{ (docker_firewall_enabled | default(true) | bool)
-         and not (docker_firewall_log_only | default(true) | bool) }}
 
   tasks:
     # --- SSH ----------------------------------------------------------------
@@ -284,6 +280,44 @@
       changed_when: false
       when: docker_enabled | default(false) | bool
 
+    # Ob die Docker-Firewall blockt, steht in der DOCKER-USER-Chain auf dem
+    # Server, nicht im Inventar: Im Beobachtungsmodus fehlt die DROP-Regel
+    # (roles/docker_firewall/templates/docker-user-firewall.sh.j2). ip6tables
+    # nur, wenn Docker die Chain dort angelegt hat.
+    - name: DOCKER-USER-Chain lesen
+      ansible.builtin.command: "{{ item }} -S DOCKER-USER"
+      loop: [iptables, ip6tables]
+      register: _docker_user
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: docker_enabled | default(false) | bool
+
+    - name: Docker-Firewall auf dem Server scharf?
+      ansible.builtin.set_fact:
+        _docker_fw_active: >-
+          {{ _v4.rc | default(1) == 0
+             and '--ctstate NEW -j DROP' in _v4.stdout | default('')
+             and (_v6.rc | default(1) != 0 or '--ctstate NEW -j DROP' in _v6.stdout | default('')) }}
+      vars:
+        _v4: "{{ _docker_user.results[0] }}"
+        _v6: "{{ _docker_user.results[1] }}"
+      when: docker_enabled | default(false) | bool
+
+    - name: Docker-Firewall blockt wie im Inventar verlangt
+      ansible.builtin.assert:
+        that: _docker_fw_active
+        fail_msg: >-
+          docker_firewall_log_only ist false, aber in DOCKER-USER (iptables oder
+          ip6tables) fehlt die DROP-Regel. Container-Ports sind an UFW vorbei
+          offen. site.yml --tags docker_firewall ausführen und
+          'journalctl -t docker-fw' prüfen.
+        success_msg: "Docker-Firewall blockt (DROP-Regel in DOCKER-USER)"
+      when:
+        - docker_enabled | default(false) | bool
+        - docker_firewall_enabled | default(true) | bool
+        - not (docker_firewall_log_only | default(true) | bool)
+
     # Ohne scharfe Docker-Firewall sind diese Ports wirklich offen. Mit ihr
     # lässt DOCKER-USER nur die freigegebenen durch (roles/docker_firewall).
     - name: Hinweis Docker-Ports
@@ -295,7 +329,7 @@
       when:
         - docker_enabled | default(false) | bool
         - _dports.stdout_lines | length > 0
-        - not _docker_fw_active
+        - not (_docker_fw_active | default(false))
 
     - name: Hinweis Docker-Ports hinter der Docker-Firewall
       ansible.builtin.debug:
@@ -310,7 +344,7 @@
       when:
         - docker_enabled | default(false) | bool
         - _dports.stdout_lines | length > 0
-        - _docker_fw_active
+        - _docker_fw_active | default(false)
 
     - name: Hinweis Docker-Firewall nur im Beobachtungsmodus
       ansible.builtin.debug:
