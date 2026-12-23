@@ -1,0 +1,7 @@
+---
+# Wie "dpkg-reconfigure keyboard-configuration" (postinst des Pakets):
+# --save legt die Belegung für den nächsten Start ab, --force setzt sie auch
+# ohne offene Konsole sofort, -k lässt die Schrift in Ruhe.
+- name: setup console keyboard
+  ansible.builtin.command: setupcon --force --save -k
+  changed_when: true

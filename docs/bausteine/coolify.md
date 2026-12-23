@@ -16,7 +16,8 @@ Voraussetzung: Grundabsicherung mit `docker_enabled: true`.
 | `/root/.ssh/authorized_keys` | wird geleert (`admin_purge_root_keys`) | bleibt stehen (Coolifys Schlüssel), Audit warnt ab zwei Schlüsseln |
 | Öffentliche Container-Ports | `docker_firewall_public_ports` | zusätzlich Host-Port 80/tcp, 443/tcp, 443/udp (Coolify-Proxy) |
 | Coolify-Dashboard (8000), Terminal (6001, 6002) | - | zu, nur aus `trusted_networks` erreichbar |
-| Audit | root von außen verboten | zusätzlich: root aus dem Coolify-Container nur per Schlüssel |
+| fail2ban | `trusted_networks`, `fail2ban_ignoreip` | zusätzlich die Netze des Docker-Netzes `coolify` in `ignoreip` |
+| Audit | root von außen verboten | zusätzlich: root aus dem Coolify-Container nur per Schlüssel, Netz `coolify` in `ignoreip` |
 
 Coolify verwaltet auch den eigenen Server ("localhost") per SSH als root aus
 seinem Container heraus. Die Rolle `ssh_hardening` erlaubt das genau für die
@@ -30,6 +31,13 @@ Ersatz wie der ganze Docker-Adressbereich: Darin lägen auch die Netze aller
 Apps. Nur wenn die Erkennung nicht passt: `ssh_coolify_root_sources` im
 Inventar setzen, so eng wie möglich. Das Audit meldet, wenn die Freigabe
 weiter reicht als das Netz `coolify`.
+
+Dieselben Netze trägt die Rolle `fail2ban` in `ignoreip` ein. Sonst bannt
+fail2ban den Coolify-Container nach den Fehlversuchen direkt nach der
+Installation, und Coolify meldet nur "Connection refused". Ausgenommen ist
+damit nur das Netz, aus dem root ohnehin per Schlüssel darf; raten lässt
+sich ein Schlüssel auch ohne Bann nicht. Die Rolle läuft deshalb auch bei
+`--tags ssh`.
 
 Schutz vor Aussperren: Ist Coolify installiert (`/data/coolify/source`
 existiert) und `coolify_enabled` nicht gesetzt, bricht `site.yml` vor der
@@ -58,9 +66,25 @@ gesetzt ist: Ohne Docker-Firewall wären Dashboard und Terminal an UFW vorbei
    installiert Docker nur, wenn es fehlt, und lässt einen schon gesetzten
    Adressbereich in `/etc/docker/daemon.json` stehen.
 4. `ansible-playbook playbooks/site.yml -l <server> --tags ssh` erneut. Jetzt
-   gibt es das Netz `coolify`, und root darf sich genau von dort anmelden.
-5. In Coolify den Server "localhost" validieren. Schlägt das fehl:
-   `sshd -T -C user=root,host=coolify,addr=<IP des Containers coolify>` muss
+   gibt es das Netz `coolify`, root darf sich genau von dort anmelden, und
+   fail2ban bannt dieses Netz nicht mehr. Der Lauf braucht das sudo-Passwort
+   genau wie der erste: Wer `admin_password` nicht im Vault hat, sondern per
+   `-e @datei` übergibt, muss das hier wieder tun. Sonst bricht `admin_user`
+   mit "es gibt kein admin_password" ab (ohne etwas zu ändern); ohne
+   Passwort käme Ansible ohnehin nicht an sudo.
+5. In Coolify den Server "localhost" validieren. Schlägt das fehl, zuerst
+   fail2ban prüfen: Coolify versucht sich gleich nach der Installation als
+   root anzumelden, als das noch verboten war, und bannt sich dabei oft
+   selbst ("Server is not reachable", "Connection refused").
+   ```bash
+   sudo fail2ban-client status sshd                # IP des Containers coolify gebannt?
+   sudo fail2ban-client set sshd unbanip <IP>      # falls ja
+   sudo fail2ban-client get sshd ignoreip          # muss das Netz coolify enthalten
+   ```
+   Schritt 4 hebt einen solchen Bann beim Neustart von fail2ban schon auf;
+   steht das Netz nicht in `ignoreip`, lief Schritt 4 vor der Installation
+   von Coolify. Danach
+   `sshd -T -C user=root,host=coolify,addr=<IP des Containers coolify>`: muss
    `permitrootlogin without-password` (oder `prohibit-password`) zeigen.
 
 ### Bestehender Server mit Coolify

@@ -56,6 +56,9 @@ firewall_open_ports: []
 
 timezone: Europe/Berlin
 
+# Tastaturbelegung der Konsole (Web-Konsole des Anbieters, Rescue).
+keyboard_layout: de
+
 # Docker installieren und absichern (Rollen docker + docker_firewall).
 docker_enabled: false
 

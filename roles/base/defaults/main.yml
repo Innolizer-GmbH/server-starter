@@ -1,6 +1,14 @@
 ---
 timezone: Europe/Berlin
 
+# Tastaturbelegung der Server-Konsole (/etc/default/keyboard, XKB-Namen wie
+# in /usr/share/X11/xkb/symbols). Wirkt dort, wo man direkt am Server tippt:
+# Web-Konsole des Anbieters (z. B. Hetzner), Rescue, KVM. SSH-Sitzungen
+# nutzen immer die Belegung des eigenen Rechners. "" lässt die Belegung,
+# wie sie ist. Variante z. B. "nodeadkeys" (Akzenttasten ohne Tottasten).
+keyboard_layout: de
+keyboard_variant: ""
+
 # Grundausstattung jedes Servers.
 base_packages:
   - curl

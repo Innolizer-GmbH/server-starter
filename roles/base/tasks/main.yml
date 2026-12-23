@@ -14,6 +14,31 @@
     name: "{{ base_packages + extra_packages }}"
     state: present
 
+# Ubuntu Server bringt beide Pakete mit; hier nur, falls ein schlankes
+# Image sie weglässt. Die Tastatur der Konsole richtet setupcon ein.
+- name: Pakete für die Tastaturbelegung
+  ansible.builtin.apt:
+    name:
+      - keyboard-configuration
+      - console-setup
+    state: present
+  when: keyboard_layout | length > 0
+
+# Nur die zwei Zeilen statt eines eigenen Templates: Die Datei gehört dem
+# Paket keyboard-configuration, Modell und Optionen bleiben, wie sie sind.
+- name: Tastaturbelegung setzen
+  ansible.builtin.lineinfile:
+    path: /etc/default/keyboard
+    regexp: "^{{ item.key }}="
+    line: '{{ item.key }}="{{ item.value }}"'
+  loop:
+    - { key: XKBLAYOUT, value: "{{ keyboard_layout }}" }
+    - { key: XKBVARIANT, value: "{{ keyboard_variant }}" }
+  loop_control:
+    label: "{{ item.key }}"
+  notify: setup console keyboard
+  when: keyboard_layout | length > 0
+
 - name: Zeitzone setzen
   community.general.timezone:
     name: "{{ timezone }}"

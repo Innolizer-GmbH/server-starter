@@ -86,8 +86,10 @@
       tags: ssh
     - role: firewall
       tags: firewall
+    # Auch unter "ssh": Nach der Installation von Coolify trägt
+    # site.yml --tags ssh dessen Netze in ignoreip ein (docs/bausteine/coolify.md).
     - role: fail2ban
-      tags: fail2ban
+      tags: [fail2ban, ssh]
       when: fail2ban_enabled | default(true) | bool
     - role: sysctl_hardening
       tags: sysctl

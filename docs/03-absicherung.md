@@ -178,7 +178,8 @@ freigegebener Port von fremder Quelle blockiert.
 - Jail `recidive` (aus, `fail2ban_recidive_enabled`): wer an einem Tag
   fünfmal gesperrt wurde, ist eine Woche auf **allen Ports** gesperrt. Nur
   einschalten, wenn deine eigenen Netze in `trusted_networks` stehen.
-- `trusted_networks` und `fail2ban_ignoreip` werden nie gesperrt.
+- `trusted_networks` und `fail2ban_ignoreip` werden nie gesperrt, mit
+  `coolify_enabled` auch das Docker-Netz `coolify` (`bausteine/coolify.md`).
 
 Mit Schlüssel-Login kann niemand dein Passwort erraten. fail2ban hält trotzdem
 das Log sauber und bremst Scanner. **Achtung Selbst-Sperre:** Jeder Schlüssel,
@@ -228,6 +229,16 @@ Docker, VPNs oder Debugging bricht. Kurz:
 Zeitsynchronisation wird eingeschaltet, die Zeitzone gesetzt. Eine falsche
 Uhr bricht TLS-Zertifikate, Zwei-Faktor-Codes und die Auswertung von Logs.
 `audit.yml` prüft, dass die Uhr synchron ist.
+
+## Tastatur
+
+**Rolle:** `base`
+
+Die Konsole bekommt die Belegung aus `keyboard_layout` (Standard `de`). Das
+zählt nur, wo man direkt am Server tippt, etwa in der Web-Konsole des
+Anbieters im Notfall: Mit falscher Belegung wird schon das sudo-Passwort zum
+Ratespiel. SSH nutzt immer die Belegung des eigenen Rechners.
+`keyboard_layout: ""` lässt sie unverändert.
 
 ## Optionale Rollen
 

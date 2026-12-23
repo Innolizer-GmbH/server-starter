@@ -16,6 +16,10 @@
     # sudo-Passwort des Admin-Users (leer im Modus nopasswd). Als Play-Variable,
     # nicht im Inventar: siehe group_vars/all/main.yml.
     ansible_become_password: "{{ admin_password | default('') }}"
+    # Docker-Firewall blockt wirklich (nicht nur Beobachtungsmodus).
+    _docker_fw_active: >-
+      {{ (docker_firewall_enabled | default(true) | bool)
+         and not (docker_firewall_log_only | default(true) | bool) }}
 
   tasks:
     # --- SSH ----------------------------------------------------------------
@@ -206,6 +210,35 @@
       failed_when: _f2b.rc != 0
       when: fail2ban_enabled | default(true) | bool
 
+    # Coolify bannt sich sonst nach der Installation selbst (roles/fail2ban).
+    - name: fail2ban ignoreip
+      ansible.builtin.command: fail2ban-client get sshd ignoreip
+      register: _f2b_ignore
+      changed_when: false
+      when:
+        - fail2ban_enabled | default(true) | bool
+        - coolify_enabled | default(false) | bool
+
+    - name: Coolify von fail2ban ausgenommen und nicht gebannt
+      ansible.builtin.assert:
+        that:
+          - _coolify_nets | reject('in', _f2b_ignore.stdout) | list | length == 0
+          - _coolify_ips | select('in', _f2b.stdout.split()) | list | length == 0
+        fail_msg: >-
+          fail2ban nimmt das Netz coolify ({{ _coolify_nets | join(', ') }}) nicht
+          aus oder hat den Coolify-Container gebannt. site.yml --tags ssh
+          ausführen; Bann aufheben mit fail2ban-client set sshd unbanip <IP>.
+        success_msg: "fail2ban: Netz coolify ausgenommen, Container nicht gebannt"
+      vars:
+        _coolify_nets: >-
+          {{ (ssh_coolify_root_sources | default([])) if (ssh_coolify_root_sources | default([]) | length > 0)
+             else _coolify_subnets.stdout.split() }}
+        _coolify_ips: "{{ (_coolify_ip.stdout | default('')).split() }}"
+      when:
+        - fail2ban_enabled | default(true) | bool
+        - coolify_enabled | default(false) | bool
+        - _coolify_subnets.rc == 0
+
     # --- Updates und Zeit ---------------------------------------------------
     # Das systemd-Modul kann "enabled" nicht nur lesen, ohne es zu setzen.
     - name: Timer für automatische Updates
@@ -251,6 +284,8 @@
       changed_when: false
       when: docker_enabled | default(false) | bool
 
+    # Ohne scharfe Docker-Firewall sind diese Ports wirklich offen. Mit ihr
+    # lässt DOCKER-USER nur die freigegebenen durch (roles/docker_firewall).
     - name: Hinweis Docker-Ports
       ansible.builtin.debug:
         msg:
@@ -260,6 +295,22 @@
       when:
         - docker_enabled | default(false) | bool
         - _dports.stdout_lines | length > 0
+        - not _docker_fw_active
+
+    - name: Hinweis Docker-Ports hinter der Docker-Firewall
+      ansible.builtin.debug:
+        msg:
+          - "Diese Container-Ports hören auf allen Adressen, die Docker-Firewall lässt davon nur durch:"
+          - "Port im Container: {{ docker_firewall_public_ports | default([]) | map(attribute='port') | list }}"
+          - >-
+            {{ 'Coolify-Proxy: Port auf dem Host laut docker_firewall_coolify_ports (Standard 80, 443)'
+               if coolify_enabled | default(false) | bool else 'Coolify: aus' }}
+          - "Alle anderen nur aus trusted_networks. Von außen prüfen (nc -zv <ip> <port>)."
+          - "{{ _dports.stdout_lines }}"
+      when:
+        - docker_enabled | default(false) | bool
+        - _dports.stdout_lines | length > 0
+        - _docker_fw_active
 
     - name: Hinweis Docker-Firewall nur im Beobachtungsmodus
       ansible.builtin.debug:
